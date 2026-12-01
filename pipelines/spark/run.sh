@@ -24,6 +24,8 @@ exec /opt/spark/bin/spark-submit \
   --total-executor-cores "${SPARK_TOTAL_EXECUTOR_CORES:-4}" \
   --conf "spark.driver.host=${SPARK_DRIVER_HOST:-spark-streaming}" \
   --conf spark.driver.bindAddress=0.0.0.0 \
+  --conf "spark.sql.shuffle.partitions=${SPARK_SHUFFLE_PARTITIONS:-8}" \
+  --conf "spark.serializer=${SPARK_SERIALIZER:-org.apache.spark.serializer.KryoSerializer}" \
   --conf "spark.ui.port=${SPARK_UI_PORT:-4040}" \
   --conf spark.eventLog.enabled=true \
   --conf "spark.eventLog.dir=${SPARK_EVENT_LOG_DIR:-file:///state/spark-events}" \

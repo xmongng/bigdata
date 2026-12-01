@@ -31,6 +31,8 @@ def main():
         SparkSession.builder
         .appName("vn-news-streaming")
         .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions")
+        .config("spark.sql.shuffle.partitions", os.environ.get("SPARK_SHUFFLE_PARTITIONS", "8"))
+        .config("spark.serializer", os.environ.get("SPARK_SERIALIZER", "org.apache.spark.serializer.KryoSerializer"))
         .config("spark.redaction.regex", "(?i)secret|password|token|credential|access[.-]key")
         .config("spark.ui.port", os.environ.get("SPARK_UI_PORT", "4040"))
         .config("spark.eventLog.enabled", "true")
