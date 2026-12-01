@@ -1,8 +1,13 @@
 import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from src.config import Settings
 from src.iceberg_writer import merge
+from src.main import write_audit_record
 from src.transformations import prepare_batch
 from src.validation import article_rows
 
@@ -34,7 +39,25 @@ class BatchTests(unittest.TestCase):
 
     def test_single_merge_and_batch_revision_guard(self):
         spark = Mock()
-        merge(spark, "lake_v2.news_db_v2.articles", [("x", "", "", "", "", "", True)], 32)
+        merge(spark, "lake.news_db.articles", [("x", "", "", "", "", "", True)], 32)
         self.assertEqual(spark.sql.call_count, 1)
         self.assertIn("changes._batch_id > target._batch_id", spark.sql.call_args.args[0])
         spark.catalog.dropTempView.assert_called_once()
+
+    def test_settings_load_and_audit_log_writer(self):
+        env = {
+            "MINIO_BUCKET": "vn-news-lake",
+            "KAFKA_TOPIC": "vn-news-events",
+            "POLARIS_WAREHOUSE": "news_lake",
+            "SPARK_CHECKPOINT": "file:///state/spark/checkpoint",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            cfg = Settings.load()
+            self.assertEqual(cfg.table, "lake.news_db.articles")
+            self.assertEqual(cfg.event_log_dir, "file:///state/spark-events")
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "logs" / "audit.jsonl"
+            write_audit_record(str(log_file), {"batch_id": 1, "status": "OK", "unique_ids": 3})
+            lines = log_file.read_text(encoding="utf-8").strip().splitlines()
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(json.loads(lines[0])["batch_id"], 1)

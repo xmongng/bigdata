@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from .adapters import create_outbox
 
-app = FastAPI(title="Vietnamese News Lakehouse Ingestion V2")
+app = FastAPI(title="Vietnamese News Lakehouse Ingestion API")
 get_outbox = lru_cache(maxsize=1)(create_outbox)
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_REQUEST_BYTES = 50 * 1024 * 1024

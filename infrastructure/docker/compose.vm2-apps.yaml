@@ -1,0 +1,51 @@
+name: vnnews-apps
+
+x-app: &app
+  env_file:
+    - ${VM2_APPS_ENV_FILE:?set VM2_APPS_ENV_FILE}
+  mem_limit: 512m
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: '10m'
+      max-file: '3'
+
+services:
+  trino:
+    <<: *app
+    image: ${TRINO_IMAGE:-trinodb/trino:484}
+    mem_limit: 2g
+    ports:
+      - "${VM2_BIND_IP:-192.168.1.197}:${TRINO_UI_PORT:-8082}:8080"
+    volumes:
+      - ../trino/catalog/lake.properties:/etc/trino/catalog/lake.properties:ro
+
+  ingestion-api:
+    <<: *app
+    build:
+      context: ../../services/ingestion-api
+    ports:
+      - "${VM2_BIND_IP:-192.168.1.197}:${INGESTION_API_PORT:-8000}:8000"
+    volumes:
+      - ../../services/ingestion-api/src:/app/src:ro
+      - outbox-data:/state/outbox
+
+  query-api:
+    <<: *app
+    build:
+      context: ../../services/query-api
+    depends_on:
+      trino:
+        condition: service_healthy
+    ports:
+      - "${VM2_BIND_IP:-192.168.1.197}:${QUERY_API_PORT:-8001}:8000"
+    volumes:
+      - ../../services/query-api/src:/app/src:ro
+
+networks:
+  default:
+    name: vnnews-apps-net
+
+volumes:
+  outbox-data: {}

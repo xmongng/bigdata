@@ -3,16 +3,16 @@ import os
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 
-app = FastAPI(title="Vietnamese News Lakehouse Query V2")
+app = FastAPI(title="Vietnamese News Lakehouse Query API")
 
 
 def connection_factory():
     import trino
 
-    catalog = os.environ["TRINO_CATALOG"]
-    schema = os.environ["TRINO_SCHEMA"]
-    if not catalog.endswith("_v2") or not schema.endswith("_v2"):
-        raise ValueError("Use an isolated V2 Trino catalog and schema")
+    catalog = os.environ.get("TRINO_CATALOG", "lake").strip()
+    schema = os.environ.get("TRINO_SCHEMA", "news_db").strip()
+    if not catalog or not schema:
+        raise ValueError("TRINO_CATALOG and TRINO_SCHEMA must be set")
 
     return lambda: trino.dbapi.connect(
         host=os.environ["TRINO_HOST"], port=int(os.getenv("TRINO_PORT", "8080")),
@@ -35,7 +35,7 @@ def articles(
     fields = ("article_id", "title", "source", "category")
     try:
         with closing(connect()) as connection, closing(connection.cursor()) as cursor:
-            statement = "SELECT article_id, title, source, category FROM articles WHERE NOT _deleted"
+            statement = "SELECT article_id, title, source, category FROM articles WHERE NOT is_deleted"
             suffix = " ORDER BY article_id LIMIT " + str(limit)
             if article_id is None:
                 cursor.execute(statement + suffix)

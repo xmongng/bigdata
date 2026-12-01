@@ -8,15 +8,31 @@ class Settings:
     topic: str
     warehouse: str
     checkpoint: str
-    table: str = "lake_v2.news_db_v2.articles"
+    catalog: str = "lake"
+    namespace: str = "news_db"
+    table_name: str = "articles"
+    event_log_dir: str = "file:///state/spark-events"
+    audit_log_path: str = "/state/spark-logs/streaming-audit.jsonl"
+
+    @property
+    def table(self) -> str:
+        return f"{self.catalog}.{self.namespace}.{self.table_name}"
 
     @classmethod
     def load(cls):
-        values = cls(os.environ["MINIO_BUCKET"], os.environ["KAFKA_TOPIC"],
-                     os.environ["POLARIS_WAREHOUSE"], os.environ["SPARK_CHECKPOINT"])
-        if (not values.bucket.endswith("-v2") or not values.topic.endswith("-v2")
-                or not values.warehouse.endswith("_v2")
-                or not values.checkpoint.startswith("file:///state/v2/")
-                or ".." in values.checkpoint.split("/")):
-            raise ValueError("Spark requires isolated V2 resources")
+        values = cls(
+            bucket=os.environ["MINIO_BUCKET"].strip(),
+            topic=os.environ["KAFKA_TOPIC"].strip(),
+            warehouse=os.environ["POLARIS_WAREHOUSE"].strip(),
+            checkpoint=os.environ["SPARK_CHECKPOINT"].strip(),
+            catalog=os.environ.get("ICEBERG_CATALOG", "lake").strip(),
+            namespace=os.environ.get("ICEBERG_NAMESPACE", "news_db").strip(),
+            table_name=os.environ.get("ICEBERG_TABLE", "articles").strip(),
+            event_log_dir=os.environ.get("SPARK_EVENT_LOG_DIR", "file:///state/spark-events").strip(),
+            audit_log_path=os.environ.get("SPARK_AUDIT_LOG_PATH", "/state/spark-logs/streaming-audit.jsonl").strip(),
+        )
+        if not values.bucket or not values.topic or not values.warehouse or not values.checkpoint:
+            raise ValueError("MINIO_BUCKET, KAFKA_TOPIC, POLARIS_WAREHOUSE, and SPARK_CHECKPOINT must be set")
+        if ".." in values.checkpoint.split("/"):
+            raise ValueError("SPARK_CHECKPOINT must not contain parent path traversal")
         return values

@@ -14,7 +14,16 @@ for name in "${jar_names[@]}"; do
   paths+=("/opt/local-jars/$name")
 done
 jars=$(IFS=,; printf '%s' "${paths[*]}")
-exec /opt/spark/bin/spark-submit --master spark://spark-master-v2:7077 --deploy-mode client \
+mkdir -p /state/spark-events /state/spark-logs
+exec /opt/spark/bin/spark-submit \
+  --master "${SPARK_MASTER_URL:-spark://spark-master:7077}" \
+  --deploy-mode client \
   --driver-memory 1g --executor-memory 1g --executor-cores 2 --total-executor-cores 2 \
-  --conf spark.driver.host=spark-stream-v2 --conf spark.driver.bindAddress=0.0.0.0 \
+  --conf "spark.driver.host=${SPARK_DRIVER_HOST:-spark-streaming}" \
+  --conf spark.driver.bindAddress=0.0.0.0 \
+  --conf "spark.ui.port=${SPARK_UI_PORT:-4040}" \
+  --conf spark.eventLog.enabled=true \
+  --conf "spark.eventLog.dir=${SPARK_EVENT_LOG_DIR:-file:///state/spark-events}" \
+  --conf spark.eventLog.rolling.enabled=true \
+  --conf "spark.eventLog.rolling.maxFileSize=${SPARK_EVENT_LOG_MAX_SIZE:-64m}" \
   --jars "$jars" /app/src/submit.py

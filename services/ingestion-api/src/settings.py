@@ -13,9 +13,14 @@ class Settings:
 
     @classmethod
     def load(cls):
-        bucket = os.environ["MINIO_BUCKET"]
-        topic = os.environ["KAFKA_TOPIC"]
-        if not bucket.endswith("-v2") or not topic.endswith("-v2"):
-            raise ValueError("Use isolated V2 bucket and topic names ending in -v2")
-        return cls(os.environ["MINIO_ENDPOINT"], bucket, os.environ["KAFKA_BOOTSTRAP"],
-                   topic, Path(os.environ["OUTBOX_DB"]))
+        bucket = os.environ["MINIO_BUCKET"].strip()
+        topic = os.environ["KAFKA_TOPIC"].strip()
+        if not bucket or not topic:
+            raise ValueError("MINIO_BUCKET and KAFKA_TOPIC must be set")
+        return cls(
+            os.environ["MINIO_ENDPOINT"],
+            bucket,
+            os.environ["KAFKA_BOOTSTRAP"],
+            topic,
+            Path(os.environ.get("OUTBOX_DB", "/state/outbox/outbox.sqlite3")),
+        )

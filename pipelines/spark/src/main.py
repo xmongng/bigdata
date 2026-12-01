@@ -1,9 +1,22 @@
+from datetime import datetime, timezone
+import json
 import os
+from pathlib import Path
+from time import perf_counter
 
 from .config import Settings
 from .ingestion import bronze_reader
 from .iceberg_writer import merge
 from .transformations import prepare_batch
+
+
+def write_audit_record(log_path: str, record: dict) -> None:
+    if not log_path:
+        return
+    path = Path(log_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
 def main():
@@ -13,10 +26,18 @@ def main():
 
     settings = Settings.load()
     uri = os.environ["POLARIS_URI"].rstrip("/")
-    prefix = "spark.sql.catalog.lake_v2."
-    builder = SparkSession.builder.appName("vn-news-stream-v2").config(
-        "spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions"
-    ).config("spark.redaction.regex", "(?i)secret|password|token|credential|access[.-]key")
+    prefix = f"spark.sql.catalog.{settings.catalog}."
+    builder = (
+        SparkSession.builder
+        .appName("vn-news-streaming")
+        .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions")
+        .config("spark.redaction.regex", "(?i)secret|password|token|credential|access[.-]key")
+        .config("spark.ui.port", os.environ.get("SPARK_UI_PORT", "4040"))
+        .config("spark.eventLog.enabled", "true")
+        .config("spark.eventLog.dir", settings.event_log_dir)
+        .config("spark.eventLog.rolling.enabled", "true")
+        .config("spark.eventLog.rolling.maxFileSize", os.environ.get("SPARK_EVENT_LOG_MAX_SIZE", "64m"))
+    )
     options = {
         "type": "rest", "uri": uri, "oauth2-server-uri": uri + "/v1/oauth/tokens",
         "warehouse": settings.warehouse, "scope": "PRINCIPAL_ROLE:ALL",
@@ -30,28 +51,58 @@ def main():
     for name, value in options.items():
         builder.config(prefix + name, value)
     spark = builder.getOrCreate()
-    s3 = boto3.client("s3", endpoint_url=os.environ["MINIO_ENDPOINT"],
-                      aws_access_key_id=os.environ["MINIO_ACCESS_KEY"],
-                      aws_secret_access_key=os.environ["MINIO_SECRET_KEY"], region_name="us-east-1",
-                      config=Config(connect_timeout=3, read_timeout=10, retries={"total_max_attempts": 2}))
+    s3 = boto3.client(
+        "s3",
+        endpoint_url=os.environ["MINIO_ENDPOINT"],
+        aws_access_key_id=os.environ["MINIO_ACCESS_KEY"],
+        aws_secret_access_key=os.environ["MINIO_SECRET_KEY"],
+        region_name="us-east-1",
+        config=Config(connect_timeout=3, read_timeout=10, retries={"total_max_attempts": 2}),
+    )
     read = bronze_reader(s3, settings.bucket)
 
     def process(batch, batch_id):
+        started = perf_counter()
         ordered = batch.selectExpr("CAST(value AS STRING) AS raw", "partition", "offset").orderBy("partition", "offset")
         try:
             rows = prepare_batch((row.raw for row in ordered.toLocalIterator()), read)
             merge(spark, settings.table, rows, batch_id)
-        except Exception:
-            print(f"BATCH_FAILED batch={batch_id}; checkpoint retained", flush=True)
+        except Exception as exc:
+            duration_ms = round((perf_counter() - started) * 1000, 1)
+            write_audit_record(settings.audit_log_path, {
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "batch_id": batch_id,
+                "status": "FAILED",
+                "duration_ms": duration_ms,
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+            print(f"BATCH_FAILED batch={batch_id} duration_ms={duration_ms}; checkpoint retained", flush=True)
             raise
-        print(f"BATCH_OK batch={batch_id} unique_ids={len(rows)}", flush=True)
+        duration_ms = round((perf_counter() - started) * 1000, 1)
+        if rows:
+            write_audit_record(settings.audit_log_path, {
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "batch_id": batch_id,
+                "status": "OK",
+                "unique_ids": len(rows),
+                "duration_ms": duration_ms,
+            })
+        print(f"BATCH_OK batch={batch_id} unique_ids={len(rows)} duration_ms={duration_ms}", flush=True)
 
-    stream = (spark.readStream.format("kafka")
-              .option("kafka.bootstrap.servers", os.environ["KAFKA_BOOTSTRAP"])
-              .option("subscribe", settings.topic).option("startingOffsets", "earliest")
-              .option("maxOffsetsPerTrigger", 20).load())
-    query = (stream.writeStream.foreachBatch(process).option("checkpointLocation", settings.checkpoint)
-             .trigger(processingTime="5 seconds").start())
+    stream = (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", os.environ["KAFKA_BOOTSTRAP"])
+        .option("subscribe", settings.topic)
+        .option("startingOffsets", "earliest")
+        .option("maxOffsetsPerTrigger", int(os.environ.get("SPARK_MAX_OFFSETS_PER_TRIGGER", "20")))
+        .load()
+    )
+    query = (
+        stream.writeStream.foreachBatch(process)
+        .option("checkpointLocation", settings.checkpoint)
+        .trigger(processingTime=os.environ.get("SPARK_TRIGGER_INTERVAL", "5 seconds"))
+        .start()
+    )
     query.awaitTermination()
 
 

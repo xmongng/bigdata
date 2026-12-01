@@ -1,21 +1,79 @@
-# V2 staging và vận hành
+# Triển khai, Web UI & Quản lý Log trên 2 VM
 
-| Tài nguyên | V1 | V2 staging |
+## 1. Bảng Cổng & Địa chỉ Web UI Chuẩn Production
+
+### VM1 (`master` — `192.168.1.195`)
+| Dịch vụ | Địa chỉ / Cổng | Mục đích |
 | --- | --- | --- |
-| Compose project | vnnews và vn-news-spark | vnnews-v2-staging, vnnews-v2-spark |
-| Network | Mạng V1 | vnnews-v2-staging trên một Docker host |
-| Cổng | FastAPI 8000, Trino 8080 | 18000 ingestion, 18001 query, 18080 Trino, bind loopback |
-| Kafka, Bronze, Polaris | Topic vn-news-events, bucket vn-news-lake, catalog news_lake | Topic, bucket và catalog riêng, hậu tố -v2 hoặc _v2 |
-| Table | lake.news_db.articles | lake_v2.news_db_v2.articles |
-| State | Checkpoint V1 | Hai volume riêng cho outbox và checkpoint |
+| MinIO S3 API | `http://192.168.1.195:9000` | S3 API cho Bronze JSON & Iceberg Parquet |
+| **MinIO Console** | `http://192.168.1.195:9001` | Xem trực tiếp bucket Bronze raw & Iceberg warehouse |
+| Kafka Broker | `192.168.1.195:9092` | Broker LAN cho API & Spark |
+| **Kafka UI** | `http://192.168.1.195:8085` | Xem topics, partitions, nội dung message, consumer offsets & lag |
+| Apache Polaris | `http://192.168.1.195:8181` | Iceberg REST Catalog |
+| PostgreSQL | `:5432` (chỉ nội bộ Docker) | Metadata Polaris (+ chuẩn bị thay SQLite outbox) |
 
-## Điều kiện trước khi chạy staging
+### VM2 (`slave02` — `192.168.1.197`)
+| Dịch vụ | Địa chỉ / Cổng | Mục đích |
+| --- | --- | --- |
+| **Ingestion API** | `http://192.168.1.197:8000/docs` | Upload JSON, POST/PUT/DELETE bài báo (Outbox) |
+| **Query API** | `http://192.168.1.197:8001/docs` | Truy vấn bài báo từ Iceberg qua Trino |
+| **Spark Master UI** | `http://192.168.1.197:8080` | Giám sát Spark cluster, workers, CPU/RAM |
+| **Spark Worker UI** | `http://192.168.1.197:8081` | Xem executor logs (`stdout`/`stderr`) |
+| **Spark App UI (Live)** | `http://192.168.1.197:4040` | Xem live Structured Streaming batches, Kafka offset, SQL MERGE |
+| **Spark History Server** | `http://192.168.1.197:18080` | Xem **toàn bộ lịch sử xử lý** của Spark (lưu 14 ngày, tự dọn) |
+| **Trino Web UI** | `http://192.168.1.197:8082` | Xem lịch sử mọi câu SQL query & tốc độ đọc Iceberg |
 
-1. Dùng broker/bucket/Polaris cấp riêng cho staging. Xác minh endpoint và quyền của credential staging. Chuẩn bị topic, warehouse, catalog và Spark DDL trong `sql/silver/articles-v2.sql`. Không chạy Polaris provisioning snapshot V1.
-2. Tạo env riêng từ mẫu, điền `TRINO_HOST=trino-v2` và OAuth/S3 của staging. Chọn bản Trino đã duyệt và cung cấp image Spark 3.5.7 cùng bộ JAR offline. Giữ credential ở ngoài Git.
-3. Chạy `bash scripts/check-local.sh`, xem Compose config và hai bản preview deploy. Khi đã duyệt staging mới build image và khởi động các project riêng, đảm bảo Spark driver nối được network. `compose.production.yaml` vẫn dành cho giai đoạn sau.
-4. Ghi commit SHA và image ID. Chạy `python scripts/smoke_staging.py` để kiểm tra đọc. Gắn `--write-staging` sau khi được phép ghi dữ liệu giả và quan sát batch, snapshot, GET. Script giữ lại bản ghi thử, nên audit theo ID nó in ra.
-5. Nếu Kafka chưa xác nhận, xem event ID và retry từ cùng volume outbox bằng `python -m src.adapters` trong môi trường ingestion V2. Tránh POST lại payload trong lúc chưa đối soát sự kiện cũ. Retry có thể trùng nếu Kafka đã nhận nhưng ACK bị mất.
-6. Rollback bằng dừng riêng tiến trình V2 và khôi phục image/config đã duyệt. Với cùng V2 table, phải giữ checkpoint và so độ tương thích code/schema trước khi bật lại. Không khởi động một driver khác cùng checkpoint.
+---
 
-Checklist nghiệm thu: kiểm tra secret và diff, CI, smoke staging, upload/CRUD, khả năng retry/đọc lại, kiểm tra cổng và RAM, restore outbox/checkpoint sau sự cố, và thử rollback. Không chuyển traffic V1 trước khi có bằng chứng kiểm thử.
+## 2. Tổ chức lưu trữ Log & Mount Code
+
+- **Container logs (Docker)**: Toàn bộ service trên cả VM1 & VM2 đều cấu hình `json-file` rotation (`max-size: 10m`, `max-file: 3`), không bao giờ làm đầy ổ cứng.
+- **Spark Event Logs (lịch sử Web UI)**:
+  - `spark-streaming` bật `spark.eventLog.enabled=true` + `spark.eventLog.rolling.enabled=true` (`64m/file`) ghi vào `/home/hduser/news-spark/spark-events` trên VM2.
+  - `spark-history` mount thư mục đó ở chế độ `ro` để hiển thị trên `:18080` và tự động dọn log cũ hơn 14 ngày (`maxAge=14d`).
+- **Batch Audit Log (JSONL)**:
+  - Mỗi batch có dữ liệu hoặc gặp lỗi đều ghi 1 dòng JSON chuẩn (`ts`, `batch_id`, `status`, `unique_ids`, `duration_ms`, `error`) vào `/home/hduser/news-spark/logs/streaming-audit.jsonl` trên VM2.
+- **Bind mount code**:
+  - `compose.vm2-spark.yaml` và `compose.vm2-apps.yaml` mount trực tiếp `pipelines/spark/src`, `pipelines/spark/run.sh`, `services/ingestion-api/src`, `services/query-api/src` vào container (`:ro`). Khi cập nhật code chỉ cần sync + `docker compose restart`.
+
+---
+
+## 3. Đồng bộ code & Khởi chạy trên 2 VM
+
+### Bước 1: Đồng bộ code từ Windows/Mac lên 2 VM
+```bash
+# Xem trước danh sách file sẽ đồng bộ (an toàn, không đụng .env)
+bash scripts/sync-vms.sh all --dry-run
+# Đồng bộ thật lên ~/bigdata trên cả VM1 và VM2
+bash scripts/sync-vms.sh all
+```
+
+### Bước 2: Chuẩn bị thư mục state & file `.env` (chỉ làm 1 lần trên VM)
+- Trên **VM1**: tạo `/home/hduser/.env.vm1` từ `configs/vm1.env.example`.
+- Trên **VM2**:
+  ```bash
+  mkdir -p /home/hduser/news-spark/{checkpoints,spark-events,logs}
+  ```
+  Tạo `/home/hduser/.env.vm2-spark` (từ `configs/vm2-spark.env.example`) và `/home/hduser/.env.vm2-apps` (từ `configs/vm2-apps.env.example`).
+
+### Bước 3: Khởi chạy Docker Compose
+```bash
+# Trên VM1 (~/bigdata)
+docker compose --env-file /home/hduser/.env.vm1 -f infrastructure/docker/compose.vm1.yaml up -d
+bash infrastructure/kafka/create-topic.sh
+
+# Trên VM2 (~/bigdata) - Spark + History Server
+docker compose --env-file /home/hduser/.env.vm2-spark -f infrastructure/docker/compose.vm2-spark.yaml build spark-streaming
+docker compose --env-file /home/hduser/.env.vm2-spark -f infrastructure/docker/compose.vm2-spark.yaml up -d
+
+# Trên VM2 (~/bigdata) - Trino + APIs
+docker compose --env-file /home/hduser/.env.vm2-apps -f infrastructure/docker/compose.vm2-apps.yaml build
+docker compose --env-file /home/hduser/.env.vm2-apps -f infrastructure/docker/compose.vm2-apps.yaml up -d
+```
+
+## 4. Kiểm tra nhanh
+```bash
+bash scripts/ops.sh vm1 status
+bash scripts/ops.sh vm2 status
+python scripts/smoke_test.py
+```

@@ -7,7 +7,7 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-import smoke_staging
+import smoke_test
 
 from fastapi.testclient import TestClient
 
@@ -25,9 +25,9 @@ def load(name, service):
     return module
 
 
-ingest = load("v2_ingestion", "ingestion-api")
-query = load("v2_query", "query-api")
-from v2_ingestion.outbox import Outbox
+ingest = load("ingestion_api", "ingestion-api")
+query = load("query_api", "query-api")
+from ingestion_api.outbox import Outbox
 
 
 class ApiTests(unittest.TestCase):
@@ -91,12 +91,12 @@ class ApiTests(unittest.TestCase):
         response = reader.get("/articles", params={"article_id": article_id, "limit": 1})
         self.assertEqual(response.json(), {"count": 0, "articles": []})
         statement, parameters = conn.cursor.return_value.execute.call_args.args
-        self.assertIn("WHERE NOT _deleted AND article_id = ?", statement)
+        self.assertIn("WHERE NOT is_deleted AND article_id = ?", statement)
         self.assertNotIn(article_id, statement)
         self.assertEqual(parameters, (article_id,))
 
 
-class StagingSmokeTests(unittest.TestCase):
+class SmokeTests(unittest.TestCase):
     def test_write_smoke_uses_exact_lookup_even_when_first_page_is_full(self):
         def respond(url, data=None, headers=None):
             if url.endswith("/health"):
@@ -106,14 +106,14 @@ class StagingSmokeTests(unittest.TestCase):
             if url.endswith("/upload-files"):
                 return 202, {"status": "accepted"}
             self.assertTrue(url.endswith("/articles?article_id=000-smoke-test-id&limit=1"))
-            return 200, {"articles": [{"article_id": "000-smoke-test-id", "title": "Staging smoke test"}]}
+            return 200, {"articles": [{"article_id": "000-smoke-test-id", "title": "Smoke test"}]}
 
-        with patch.object(sys, "argv", ["smoke_staging.py", "--write-staging"]), \
-                patch.object(smoke_staging, "request", side_effect=respond), \
-                patch.object(smoke_staging, "uuid4", return_value=types.SimpleNamespace(hex="test-id")), \
+        with patch.object(sys, "argv", ["smoke_test.py", "--write"]), \
+                patch.object(smoke_test, "request", side_effect=respond), \
+                patch.object(smoke_test, "uuid4", return_value=types.SimpleNamespace(hex="test-id")), \
                 patch("builtins.print") as output:
-            smoke_staging.main()
-        self.assertEqual(output.call_args.args[0], "STAGING_E2E_OK")
+            smoke_test.main()
+        self.assertEqual(output.call_args.args[0], "E2E_OK")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vietnamese News Lakehouse | Interactive Dataflow Architecture v5</title>
+<style>
+:root{--bg:#080e19;--panel:#101b2d;--panel2:#0c1626;--line:#26354e;--text:#e8effc;--muted:#90a0b8;--amber:#ffbd58;--teal:#4bd9c5;--blue:#57b7ff;--orange:#ff9760;--violet:#ae92ff;--rose:#ef8caa;--green:#75e1b9}
+*{box-sizing:border-box} html{scroll-behavior:smooth} body{margin:0;background:radial-gradient(circle at 45% -30%,#1d2d48 0,#0b1422 49%,#080e19 78%);color:var(--text);font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}button{font:inherit;cursor:pointer}button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--blue);outline-offset:3px} a{color:var(--teal)} .mono{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}.muted{color:var(--muted)} .container{max-width:1830px;margin:auto;padding:0 22px}.header{position:sticky;top:0;z-index:50;background:rgba(9,15,26,.95);border-bottom:1px solid var(--line);backdrop-filter:blur(18px)}.head-row{display:flex;gap:24px;align-items:center;justify-content:space-between;padding:15px 0}.brand{display:flex;align-items:flex-start;gap:13px;min-width:0}.brandmark{width:45px;height:45px;border-radius:14px;background:linear-gradient(135deg,#ffb84c,#58bbf8 50%,#58d9c0);display:grid;place-items:center;color:#06111c;font-size:22px;font-weight:900;box-shadow:0 0 30px #57b7ff25;flex:none}.brand h1{font-size:18px;letter-spacing:-.5px;line-height:1.26;margin:0}.brand p{margin:5px 0 0;color:var(--muted);font-size:12px}.top-status{white-space:nowrap;border:1px solid #2e6655;color:#8eecc1;background:#10342a;padding:6px 11px;border-radius:20px;font-size:11px;font-weight:750}.tab-bar{display:flex;flex-wrap:wrap;gap:7px;padding:0 0 11px}.tab{padding:10px 14px;border-radius:10px;color:#a9b9cf;border:1px solid transparent;background:transparent;font-weight:700}.tab:hover{background:#1a2940;color:white}.tab.active{border-color:#366b85;background:#132e40;color:#a8e9ff}.tab .count{font-size:10px;padding:2px 6px;border-radius:6px;background:#223851;margin-left:4px}.page{padding-top:20px;padding-bottom:38px}.page-tab{display:none}.page-tab.active{display:block}.lead{display:flex;gap:14px;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px;align-items:center}.lead h2{font-size:18px;margin:0 0 3px;letter-spacing:-.3px}.lead p{margin:0;color:var(--muted);font-size:12px}.panel{border:1px solid var(--line);border-radius:18px;background:linear-gradient(156deg,#122034,#0d1727);box-shadow:0 16px 45px #0003;overflow:hidden}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}.panel-title{font-weight:800;font-size:14px}.smallcap{font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:800;color:var(--blue)}.panel-note{font-size:11px;color:var(--muted)}.content-grid{display:grid;grid-template-columns:minmax(0,1fr) 365px;gap:16px}.diagram-wrap{overflow:auto;padding:8px 12px 16px;scrollbar-color:#32445f transparent}.diagram{position:relative;width:1055px;height:870px;margin:auto;border-radius:13px;isolation:isolate;background-image:linear-gradient(#8aa8cc09 1px,transparent 1px),linear-gradient(90deg,#8aa8cc09 1px,transparent 1px);background-size:22px 22px}.section-caption{position:absolute;z-index:3;display:flex;align-items:center;gap:8px;color:#8da4bd;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;font-weight:800;pointer-events:none}.section-caption::after{content:'';height:1px;width:170px;background:#244057}.section-top{left:27px;top:15px}.section-mid{left:27px;top:325px}.section-bottom{left:27px;top:640px}#edge-svg{position:absolute;inset:0;width:1055px;height:870px;z-index:1;overflow:visible;pointer-events:none}.edge{fill:none;stroke:#45566e;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.63;transition:stroke .2s,stroke-width .2s,opacity .2s;stroke-dasharray:7 7}.edge.support{stroke-dasharray:4 8;opacity:.38}.edge.selected{stroke-width:4;opacity:1;stroke-dasharray:12 7;animation:dash 1s linear infinite}.edge.dim{opacity:.10}.edge.selected.write{stroke:#ffbd58}.edge.selected.read{stroke:#4bd9c5}.edge.selected.meta{stroke:#ae92ff}.edge.current{stroke-width:5.2;filter:drop-shadow(0 0 6px currentColor)}@keyframes dash{to{stroke-dashoffset:-38}}.graph-node{position:absolute;z-index:5;width:215px;height:126px;text-align:left;border:1px solid #3d516e;border-radius:15px;background:linear-gradient(155deg,#172438,#111c30);color:var(--text);padding:13px 14px 10px;box-shadow:0 8px 22px #0004;transition:border-color .18s,box-shadow .18s,transform .18s,opacity .18s;display:flex;flex-direction:column;align-items:stretch}.graph-node:hover{border-color:#8dcced;transform:translateY(-2px)}.graph-node.active{border-color:#7ccfff;box-shadow:0 0 0 1px #7ccfff7a,0 0 24px #57b7ff31;transform:translateY(-2px)}.graph-node.current{border-color:var(--amber);box-shadow:0 0 0 2px #f6b95656,0 0 30px #ffbd5842}.graph-node.dim{opacity:.90}.graph-node[data-tone=blue]{border-top:3px solid #57b7ff}.graph-node[data-tone=amber]{border-top:3px solid #ffbd58}.graph-node[data-tone=orange]{border-top:3px solid #ff9760}.graph-node[data-tone=violet]{border-top:3px solid #ae92ff}.graph-node[data-tone=teal]{border-top:3px solid #4bd9c5}.graph-node[data-tone=rose]{border-top:3px solid #ef8caa}.node-top{display:flex;gap:7px;align-items:center;font-size:10px;color:#b3c4d7}.node-number{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;border-radius:7px;border:1px solid #48627c;background:#22364d;color:#e9f5ff;font-weight:800;font-size:10px}.node-host{display:inline-flex;margin-left:auto;padding:2px 6px;border-radius:6px;background:#213047;color:#c8daf5;white-space:nowrap;font-size:9px;letter-spacing:-.2px}.graph-node[data-host=client] .node-host{background:#133854;color:#8bd5ff}.graph-node[data-host=vm1] .node-host{background:#32294d;color:#c9b1ff}.graph-node[data-host=vm2] .node-host{background:#472f23;color:#ffc290}.graph-node h3{margin:9px 0 4px;font-size:14px;letter-spacing:-.25px;line-height:1.25}.graph-node p{margin:0;font-size:10.8px;color:#9eb1c9;line-height:1.4}.node-foot{margin-top:auto;display:flex;align-items:center;gap:5px;color:#8ca1b9;font-size:9px}.node-foot .dot{width:5px;height:5px;border-radius:50%;background:#7693af}.graph-node[data-x=u]{left:28px;top:72px}.graph-node[data-x=api]{left:286px;top:72px}.graph-node[data-x=bronze]{left:544px;top:72px}.graph-node[data-x=kafka]{left:802px;top:72px}.graph-node[data-x=source]{left:802px;top:382px}.graph-node[data-x=transform]{left:544px;top:382px}.graph-node[data-x=writer]{left:286px;top:382px}.graph-node[data-x=warehouse]{left:28px;top:382px}.graph-node[data-x=result]{left:28px;top:698px}.graph-node[data-x=trino]{left:286px;top:698px}.graph-node[data-x=polaris]{left:544px;top:698px}.graph-node[data-x=postgres]{left:802px;top:698px}.edge-label{position:absolute;z-index:3;padding:3px 7px;border-radius:7px;border:1px solid #37455b;background:#0c1525e8;color:#b6c8dd;font-size:9px;font-weight:750;pointer-events:none;white-space:nowrap}.edge-label.active{color:#fff7e8;border-color:#9e6b37;background:#3b2716}.edge-label.read.active{color:#b5ffec;border-color:#348879;background:#173d36}.edge-label.meta.active{color:#d9cdff;border-color:#7259aa;background:#31284c}.tag-raw{left:547px;top:286px}.tag-event{left:462px;top:250px}.tag-catalog{left:444px;top:570px}.tag-trino{left:149px;top:556px}.tag-read{left:171px;top:310px}.key-legend{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}.legend{font-size:10px;color:var(--muted);border:1px solid #27384b;border-radius:7px;padding:5px 8px}.legend i{display:inline-block;width:8px;height:8px;border-radius:99px;margin-right:5px}.controls{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.btn,.mode{padding:9px 12px;border:1px solid #354861;border-radius:9px;background:#17263b;color:#d0e0f0;font-size:12px;font-weight:750}.btn:hover,.mode:hover{background:#263a53}.btn.primary{background:#e5a84e;color:#131c27;border-color:#f9c16a}.btn.primary:hover{background:#f8bd66}.mode.active{color:#e9faff;border-color:#5196b8;background:#16354a}.mode-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:12px 16px;background:#0b1625;border-bottom:1px solid var(--line)}.flow-activity{padding:14px 16px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}.act-meta{color:#b1c2d8;font-size:12px}.act-meta strong{color:#fff}.progress-track{height:5px;border-radius:99px;background:#25374e;overflow:hidden;margin-top:10px}.progress-fill{height:100%;width:0;background:linear-gradient(90deg,#ffad40,#55d9c6);transition:width .25s}.inspector{position:sticky;top:115px;align-self:start}.inspect-head{padding:17px 18px 14px;border-bottom:1px solid var(--line)}.inspector h3{margin:8px 0 8px;font-size:19px;line-height:1.23}.chip{font-size:10px;padding:3px 8px;border:1px solid #3d627a;color:#9ddaff;background:#173448;border-radius:8px;display:inline-block}.inspect-desc{font-size:12px;color:#b6c6db;line-height:1.7;margin:0}.inspect-body{padding:15px 17px;max-height:620px;overflow:auto;scrollbar-color:#344b66 transparent}.detail-block{border:1px solid #2a3a50;background:#0b1524;border-radius:12px;padding:11px 12px;margin-bottom:10px}.detail-block h4{font-size:10px;text-transform:uppercase;letter-spacing:1.4px;color:#7daaca;margin:0 0 7px}.detail-block p{margin:0;font-size:12px;color:#cbd8e9;line-height:1.6}.detail-block ul{margin:0;padding-left:18px;font-size:12px;color:#cbd8e9;line-height:1.65}.detail-spec{display:grid;grid-template-columns:1fr 1fr;gap:7px}.spec{padding:9px;background:#162238;border:1px solid #2c405a;border-radius:9px;font-size:11px}.spec label{display:block;font-size:9px;letter-spacing:1px;color:#8ca0b9;text-transform:uppercase}.spec strong{display:block;color:#e7efff;margin-top:2px;overflow-wrap:anywhere}.activity-log{padding:10px;border-radius:10px;background:#07111f;border:1px solid #2a3c54;max-height:240px;overflow:auto;color:#aec0d8;font-size:11px}.logrow{padding:5px 0;border-bottom:1px dashed #213149}.logrow:last-child{border:0}.logrow b{color:#e5b874}.logrow .small{font-size:9px;color:#7d93ac}.note-banner{padding:12px 15px;border:1px solid #526043;background:#34351b66;border-radius:12px;color:#dddaae;font-size:11px;line-height:1.7;margin-top:15px}.network-top{display:grid;grid-template-columns:1fr 1fr;gap:16px}.net-machine{background:#101d30;border:1px solid #3a5068;border-radius:16px;padding:20px;text-align:left;color:var(--text);min-height:180px;transition:all .2s}.net-machine:hover,.net-machine.active{border-color:#6dc8ed;background:#163149;box-shadow:0 0 24px #57b7ff29}.net-tag{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;font-weight:800}.net-title{font-size:17px;font-weight:800;margin:6px 0}.net-spec{color:#a9bed5;font-size:11px;margin-bottom:12px}.service-tags{display:flex;gap:5px;flex-wrap:wrap}.service-tags span{padding:4px 7px;border-radius:6px;border:1px solid #3a4c61;background:#0b1828;color:#d0dcea;font-size:10px}.net-wire-zone{padding:16px;background:linear-gradient(90deg,transparent,#12263a,transparent);border:1px dashed #40526a;border-radius:15px;text-align:center;color:#bed0e0;margin:16px 0}.net-wire-zone strong{color:#a3daff}.network-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:17px}.matrix{width:100%;border-collapse:collapse;font-size:12px}.matrix th{text-align:left;padding:10px;color:#9db6ce;border-bottom:1px solid #3a4e64;font-size:10px;text-transform:uppercase;letter-spacing:.7px}.matrix td{padding:11px 10px;color:#c5d4e6;border-bottom:1px solid #233448}.matrix tr[data-link]{cursor:pointer}.matrix tr[data-link]:hover,.matrix tr[data-link].active{background:#1b3750}.smallbox{border:1px solid #304258;border-radius:12px;background:#0a1727;padding:13px;font-size:12px;color:#bccde0;line-height:1.7}.smallbox h4{margin:0 0 6px;font-size:12px;color:white}.host-pill{color:#b0ddf6;background:#19354e;border:1px solid #2f5269;border-radius:6px;padding:2px 6px;font-size:10px;white-space:nowrap}.ok{color:#84e0bb}.pending{color:#ffd17d}.footer{border-top:1px solid #26354a;padding:17px 0 28px;color:#7f91a7;font-size:11px}.help-box{padding:14px 16px;background:#132235;border:1px solid #29405a;border-radius:14px;color:#b5c8da;font-size:12px;line-height:1.75}.flow-summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.sum-card{padding:16px;border:1px solid #344960;background:#101d30;border-radius:15px}.sum-card .n{font-size:24px;font-weight:900;color:#a9dfff}.sum-card h4{margin:4px 0 6px}.sum-card p{margin:0;color:#aec0d3;font-size:12px}.storage-legend{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.storage-legend .smallbox{min-height:140px}.footlinks{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}.inspect-choice{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.inspect-choice button{border:1px solid #31506b;background:#102840;color:#b6d8f1;padding:6px 9px;border-radius:7px;font-size:10px}.accent{color:var(--amber)}@media(max-width:1480px){.content-grid{grid-template-columns:minmax(0,1fr) 340px}.diagram{margin:0}}@media(max-width:1090px){.content-grid{grid-template-columns:minmax(0,1fr)}.inspector{position:static}.inspect-body{max-height:none}.diagram{margin:auto}}@media(max-width:700px){.container{padding:0 12px}.head-row{gap:8px;align-items:flex-start}.top-status{white-space:normal}.brand h1{font-size:16px}.mode-row{padding:10px}.network-top,.network-detail-grid,.storage-legend,.flow-summary-grid{grid-template-columns:1fr}.diagram-wrap{padding:8px 4px}.panel-head{align-items:flex-start;flex-direction:column}}
+.net-paths{display:grid;grid-template-columns:1fr 1fr;gap:8px}.net-path{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 8px;border-radius:10px;background:#0b192c;border:1px solid #3a4d67;color:#bacfe7;font-size:10px}.net-path strong{color:#d0e3f9;font-weight:650}.net-path .net-arrow{color:#6cebd2;font-weight:900;font-size:17px;line-height:1}.net-path:hover,.net-path.active{border-color:#6cbde2;background:#183850}@media(max-width:700px){.net-paths{grid-template-columns:1fr}}</style>
+</head>
+<body>
+<header class="header">
+ <div class="container">
+  <div class="head-row"><div class="brand"><div class="brandmark">≋</div><div><h1>Vietnamese News Lakehouse <span style="color:#86d0ff">/ Dataflow Architecture</span> <span style="font-size:11px;color:#a8c3da">v5</span></h1><p>FastAPI · MinIO Bronze · Kafka · Spark · Iceberg · Polaris · Trino &nbsp; | &nbsp; Triển khai V1 trên hai VM</p></div></div><div class="top-status">● Mô phỏng kiến trúc V1</div></div>
+  <nav class="tab-bar" aria-label="Điều hướng kiến trúc">
+   <button class="tab active" data-tab="pipeline">⇢ &nbsp; 1. Luồng xử lý dữ liệu <span class="count">MAIN</span></button>
+   <button class="tab" data-tab="network">⌘ &nbsp; 2. Kết nối hai VM</button>
+   <button class="tab" data-tab="architecture">▦ &nbsp; 3. Cấu trúc & nguyên tắc kỹ thuật</button>
+  </nav>
+ </div>
+</header>
+<main class="container page">
+<section id="tab-pipeline" class="page-tab active">
+ <div class="lead"><div><h2>Luồng xử lý thực tế - từ dữ liệu đầu vào đến kết quả truy vấn</h2><p>Mỗi khối là <strong>một thành phần xử lý</strong>, không phải một máy. Nhấp vào khối để xem máy chủ, cấu hình và luồng dữ liệu vào/ra.</p></div><div class="controls"><span class="chip">12 thành phần</span><span class="chip" style="border-color:#855d38;color:#f3cb96;background:#332616">2 VM · luồng ghi và đọc</span></div></div>
+ <div class="content-grid">
+  <div class="panel">
+   <div class="panel-head"><div><div class="smallcap">Interactive pipeline</div><div class="panel-title">Input → Ingestion → Events → Processing → Iceberg → Query</div></div><div class="panel-note">Mũi tên liền: luồng dữ liệu &nbsp; / &nbsp; nét đứt: API, metadata</div></div>
+   <div class="mode-row" id="mode-controls">
+    <button class="mode active" data-mode="full">Toàn bộ E2E</button>
+    <button class="mode" data-mode="upload">Upload → Iceberg</button>
+    <button class="mode" data-mode="read">GET → Trino</button>
+    <button class="mode" data-mode="crud">CRUD Write</button>
+    <span style="flex:1"></span>
+    <button class="btn primary" id="play-btn">▶ Chạy mô phỏng</button>
+    <button class="btn" id="next-btn" title="Bước tiếp theo">› Bước tiếp</button>
+    <button class="btn" id="reset-btn">↻ Đầu luồng</button>
+   </div>
+   <div class="diagram-wrap"><div class="diagram" id="diagram">
+    <div class="section-caption section-top">01 / Input & Ingestion · VM2 / VM1</div>
+    <div class="section-caption section-mid">02 / Event Streaming & Transformation · VM2 / VM1</div>
+    <div class="section-caption section-bottom">03 / Metadata & Analytics · VM1 / VM2</div>
+    <svg id="edge-svg" viewBox="0 0 1055 870" aria-hidden="true"><defs>
+     <marker id="arr-muted" markerWidth="9" markerHeight="9" refX="6" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#526986" stroke-width="1.3"/></marker>
+     <marker id="arr-write" markerWidth="9" markerHeight="9" refX="6" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#ffbd58" stroke-width="1.3"/></marker>
+     <marker id="arr-read" markerWidth="9" markerHeight="9" refX="6" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#4bd9c5" stroke-width="1.3"/></marker>
+     <marker id="arr-meta" markerWidth="9" markerHeight="9" refX="6" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#ae92ff" stroke-width="1.3"/></marker>
+    </defs><g id="edge-paths"></g><g id="moving-particles"></g></svg>
+    <span id="label-raw" class="edge-label tag-raw">Spark đọc raw JSON ↕</span>
+    <span id="label-event" class="edge-label tag-event">FastAPI phát event sau khi lưu file</span>
+    <span id="label-catalog" class="edge-label tag-catalog meta">Iceberg commit (catalog)</span>
+    <span id="label-trino" class="edge-label tag-trino read">Trino đọc Parquet</span>
+    <span id="label-read" class="edge-label tag-read read">GET → Trino</span>
+    <button class="graph-node" data-x="u" data-id="input" data-tone="blue" data-host="client"><div class="node-top"><span class="node-number">01</span><span>DATA INPUT</span><span class="node-host">USER / CLIENT</span></div><h3>Upload & API Request</h3><p>JSON files · POST / PUT / DELETE · GET</p><div class="node-foot"><i class="dot"></i> Người dùng gửi request</div></button>
+    <button class="graph-node" data-x="api" data-id="api" data-tone="blue" data-host="vm2"><div class="node-top"><span class="node-number">02</span><span>INGESTION API</span><span class="node-host">VM2 .197</span></div><h3>FastAPI + Producer</h3><p>Kiểm tra file, lưu Bronze và gửi Kafka event</p><div class="node-foot"><i class="dot"></i> :8000 · Python 3.12</div></button>
+    <button class="graph-node" data-x="bronze" data-id="bronze" data-tone="rose" data-host="vm1"><div class="node-top"><span class="node-number">03</span><span>RAW STORAGE</span><span class="node-host">VM1 .195</span></div><h3>MinIO / Bronze Raw</h3><p>Lưu JSON gốc theo batch/key; trả ACK</p><div class="node-foot"><i class="dot"></i> S3 API :9000 · JSON</div></button>
+    <button class="graph-node" data-x="kafka" data-id="kafka" data-tone="amber" data-host="vm1"><div class="node-top"><span class="node-number">04</span><span>EVENT BROKER</span><span class="node-host">VM1 .195</span></div><h3>Apache Kafka</h3><p>Topic vn-news-events · 5 partition</p><div class="node-foot"><i class="dot"></i> Broker :9092 · 1 event / file</div></button>
+    <button class="graph-node" data-x="source" data-id="source" data-tone="orange" data-host="vm2"><div class="node-top"><span class="node-number">05</span><span>EVENT CONSUMER</span><span class="node-host">VM2 .197</span></div><h3>Spark Kafka Source</h3><p>Đọc event + s3_key, quản lý offset</p><div class="node-foot"><i class="dot"></i> Spark 3.5.x · Kafka connector</div></button>
+    <button class="graph-node" data-x="transform" data-id="transform" data-tone="orange" data-host="vm2"><div class="node-top"><span class="node-number">06</span><span>PROCESSING</span><span class="node-host">VM2 .197</span></div><h3>Spark ETL / Micro-batch</h3><p>Đọc raw, parse, validate, clean, dedup</p><div class="node-foot"><i class="dot"></i> PySpark · CPU / RAM</div></button>
+    <button class="graph-node" data-x="writer" data-id="writer" data-tone="orange" data-host="vm2"><div class="node-top"><span class="node-number">07</span><span>TABLE WRITER</span><span class="node-host">VM2 .197</span></div><h3>Iceberg Writer (Spark)</h3><p>APPEND / MERGE / DELETE; commit snapshot</p><div class="node-foot"><i class="dot"></i> Iceberg runtime + REST Catalog</div></button>
+    <button class="graph-node" data-x="warehouse" data-id="warehouse" data-tone="teal" data-host="vm1"><div class="node-top"><span class="node-number">08</span><span>TABLE STORAGE</span><span class="node-host">VM1 .195</span></div><h3>MinIO / Iceberg Tables</h3><p>Silver & Gold*: Parquet + Iceberg metadata</p><div class="node-foot"><i class="dot"></i> s3://.../iceberg_warehouse/</div></button>
+    <button class="graph-node" data-x="result" data-id="result" data-tone="teal" data-host="client"><div class="node-top"><span class="node-number">12</span><span>DATA OUTPUT</span><span class="node-host">CLIENT / UI</span></div><h3>SQL Result / Dashboard</h3><p>Dữ liệu đọc được từ Iceberg, trả về UI</p><div class="node-foot"><i class="dot"></i> JSON response · Query result</div></button>
+    <button class="graph-node" data-x="trino" data-id="trino" data-tone="teal" data-host="vm2"><div class="node-top"><span class="node-number">11</span><span>QUERY ENGINE</span><span class="node-host">VM2 .197</span></div><h3>Trino SQL</h3><p>SQL → Polaris metadata → S3/Parquet</p><div class="node-foot"><i class="dot"></i> Trino 484 · :8080 nội bộ</div></button>
+    <button class="graph-node" data-x="polaris" data-id="polaris" data-tone="violet" data-host="vm1"><div class="node-top"><span class="node-number">09</span><span>ICEBERG CATALOG</span><span class="node-host">VM1 .195</span></div><h3>Apache Polaris REST</h3><p>Table, snapshot pointer, auth/catalog</p><div class="node-foot"><i class="dot"></i> :8181 · không chứa Parquet</div></button>
+    <button class="graph-node" data-x="postgres" data-id="postgres" data-tone="violet" data-host="vm1"><div class="node-top"><span class="node-number">10</span><span>CATALOG BACKEND</span><span class="node-host">VM1 .195</span></div><h3>PostgreSQL</h3><p>Metadata backend cho Polaris, không chứa tin</p><div class="node-foot"><i class="dot"></i> :5432 · nội bộ Docker</div></button>
+   </div></div>
+   <div class="flow-activity"><div><div class="act-meta"><span class="chip" id="step-count">Bước 1/14</span> &nbsp; <strong id="step-title">Khởi tạo demo</strong> &nbsp; <span class="muted" id="step-host"></span></div><div style="font-size:11px;color:#93a9c1;margin-top:4px" id="step-message">Nhấn Chạy mô phỏng để đi qua pipeline tự động từng bước.</div><div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div></div><div class="controls"><label class="muted" style="font-size:11px">Tốc độ</label><select id="speed" style="background:#17263b;color:white;border:1px solid #43556b;border-radius:8px;padding:8px;font-size:12px"><option value="2100">Bình thường</option><option value="1150">Nhanh</option><option value="3250">Chậm</option></select></div></div>
+   <div class="key-legend"><span class="legend"><i style="background:var(--blue)"></i> API / Input</span><span class="legend"><i style="background:var(--amber)"></i>Event / Write path</span><span class="legend"><i style="background:var(--orange)"></i>Spark compute</span><span class="legend"><i style="background:var(--violet)"></i>Catalog metadata</span><span class="legend"><i style="background:var(--teal)"></i>Read / SQL</span><span class="legend">* Gold là lớp phân tích tùy chọn, không mặc định sinh ra sau một upload</span></div>
+  </div>
+  <aside class="inspector">
+   <div class="panel"><div class="inspect-head"><div class="smallcap">Component inspector · Click a node</div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 id="inspect-title">FastAPI + Producer</h3><span class="chip" id="inspect-status">Dự kiến</span></div><p class="inspect-desc" id="inspect-desc"></p><div class="inspect-choice"><button id="show-host" type="button">↗ Xem máy đảm nhiệm</button><button id="show-network" type="button">⌘ Kết nối mạng</button></div></div><div class="inspect-body" id="inspect-body"></div></div>
+   <div class="panel" style="margin-top:15px"><div class="panel-head"><div><div class="smallcap">Simulation trace</div><div class="panel-title">Nhật ký luồng mô phỏng</div></div><button class="btn" id="clear-log" style="padding:5px 9px">Xóa</button></div><div class="activity-log mono" id="activity-log" style="margin:12px"></div></div>
+  </aside>
+ </div>
+ <div class="note-banner"><strong>Về tính chính xác:</strong> Đây là <strong>mô phỏng logic</strong> bằng HTML/JavaScript, không đọc Kafka offset hay trạng thái server thực tế. File này không tự khởi chạy Docker/Spark/Trino. Sơ đồ dùng cấu hình V1 đã triển khai trên hai VM. Luồng upload chỉ gửi Kafka event <strong>sau khi MinIO xác nhận lưu thành công</strong>. Luồng GET chạy qua Trino, <strong>không đi vào Kafka</strong>.</div>
+</section>
+<section id="tab-network" class="page-tab">
+ <div class="lead"><div><h2>Kết nối giữa hai VM</h2><p>Chọn một máy hoặc một đường kết nối để xem dịch vụ, cổng và vai trò trong luồng dữ liệu.</p></div><span class="chip">192.168.1.0/24 · LAN</span></div>
+ <div class="content-grid">
+  <div>
+   <div class="panel" style="padding:16px">
+    <div class="network-top">
+     <button class="net-machine" type="button" data-host-card="vm1"><div class="net-tag" style="color:#bfa8ff">VM1 MASTER · 192.168.1.195</div><div class="net-title">Hạ tầng và lưu trữ</div><div class="net-spec">8 CPU logic · 15 GiB RAM · Docker Compose</div><div class="service-tags"><span>Kafka :9092</span><span>MinIO :9000</span><span>Polaris :8181</span><span>PostgreSQL :5432 nội bộ</span></div></button>
+     <button class="net-machine" type="button" data-host-card="vm2"><div class="net-tag" style="color:#ffb47a">VM2 SLAVE02 · 192.168.1.197</div><div class="net-title">Ứng dụng, xử lý và truy vấn</div><div class="net-spec">8 CPU logic · 15 GiB RAM · Docker Compose</div><div class="service-tags"><span>FastAPI và dashboard :8000</span><span>Spark 3.5.7</span><span>Trino 484 · :8080 nội bộ</span></div></button>
+    </div>
+    <div class="net-wire-zone"><strong>VM2 → VM1 qua LAN</strong> · Kafka :9092 · MinIO :9000 · Polaris :8181</div>
+    <div class="net-paths">
+     <button class="net-path" type="button" data-net-path="client-api"><span>Trình duyệt</span><span class="net-arrow">→</span><strong>FastAPI VM2 :8000</strong></button>
+     <button class="net-path" type="button" data-net-path="api-vm1"><span>FastAPI VM2</span><span class="net-arrow">→</span><strong>MinIO và Kafka VM1</strong></button>
+     <button class="net-path" type="button" data-net-path="spark-vm1"><span>Spark VM2</span><span class="net-arrow">→</span><strong>Kafka, MinIO và Polaris VM1</strong></button>
+     <button class="net-path" type="button" data-net-path="trino-vm1"><span>Trino VM2</span><span class="net-arrow">→</span><strong>Polaris và MinIO VM1</strong></button>
+    </div>
+   </div>
+   <div class="panel" style="margin-top:16px"><div class="panel-head"><div class="panel-title">Đường kết nối và cổng dịch vụ</div><div class="panel-note">Chọn hàng để xem chi tiết</div></div><div style="overflow:auto;padding:0 10px"><table class="matrix"><thead><tr><th>Bên mở kết nối</th><th>Dịch vụ đích</th><th>Cổng</th><th>Mục đích</th></tr></thead><tbody>
+    <tr data-link="client-api"><td>Trình duyệt</td><td>FastAPI VM2</td><td class="mono">8000</td><td>Upload, mở dashboard và đọc bài</td></tr>
+    <tr data-link="api-vm1"><td>FastAPI VM2</td><td>MinIO / Kafka VM1</td><td class="mono">9000 / 9092</td><td>Lưu JSON Bronze và gửi event</td></tr>
+    <tr data-link="spark-vm1"><td>Spark VM2</td><td>Kafka / MinIO / Polaris VM1</td><td class="mono">9092 / 9000 / 8181</td><td>Đọc event, tải JSON, ghi và commit Iceberg</td></tr>
+    <tr data-link="api-trino"><td>FastAPI VM2</td><td>Trino VM2</td><td class="mono">8080 nội bộ</td><td>Gửi SQL qua địa chỉ Docker <code>trino:8080</code></td></tr>
+    <tr data-link="trino-vm1"><td>Trino VM2</td><td>Polaris / MinIO VM1</td><td class="mono">8181 / 9000</td><td>Tra catalog và đọc bảng Iceberg</td></tr>
+    <tr data-link="polaris-postgres"><td>Polaris VM1</td><td>PostgreSQL VM1</td><td class="mono">5432 nội bộ</td><td>Lưu trạng thái catalog</td></tr>
+   </tbody></table></div></div>
+  </div>
+  <aside class="inspector"><div class="panel"><div class="inspect-head"><h3 id="net-title">Chọn máy hoặc kết nối</h3><p class="inspect-desc" id="net-desc"></p></div><div class="inspect-body" id="net-body"></div></div><div class="note-banner">Trino dùng cổng <strong>8080 trong Docker</strong>. Spark UI dùng cổng <strong>8080 trên host VM2</strong>. Dashboard truy cập qua cổng <strong>8000 trên VM2</strong>.</div></aside>
+ </div>
+</section>
+<section id="tab-architecture" class="page-tab">
+ <div class="lead"><div><h2>Kiến trúc chuẩn và những điểm cần hiểu đúng</h2><p>Phân biệt data flow, metadata flow, môi trường triển khai, mô phỏng và những phần mở rộng chưa bắt buộc.</p></div></div>
+ <div class="flow-summary-grid" style="margin-bottom:16px">
+  <div class="sum-card"><div class="smallcap">Write</div><div class="n">① → ⑨</div><h4>Upload → Iceberg</h4><p>FastAPI lưu raw JSON ở MinIO, sau khi thành công mới publish Kafka; Spark ETL xử lý và commit Iceberg.</p></div>
+  <div class="sum-card"><div class="smallcap" style="color:var(--teal)">Read</div><div class="n">⑪ → ⑫</div><h4>Trino Query</h4><p>FastAPI gọi Trino nội bộ trên VM2 để xử lý GET /articles; Trino tra Polaris và đọc Parquet ở MinIO.</p></div>
+  <div class="sum-card"><div class="smallcap" style="color:var(--violet)">Infrastructure</div><div class="n">2 VM</div><h4>Phân vai triển khai</h4><p>VM1 chạy Kafka, MinIO, Polaris và PostgreSQL. VM2 chạy FastAPI, dashboard, Spark và Trino.</p></div>
+ </div>
+ <div class="storage-legend">
+  <div class="smallbox"><h4>MinIO: Storage, không phải compute</h4>Raw Bronze lưu JSON gốc. Warehouse lưu Parquet, manifest và metadata Iceberg. <strong>MinIO không tự đọc rồi đẩy thông báo sang Kafka.</strong></div>
+  <div class="smallbox"><h4>Kafka: Message, không phải bài báo</h4>Producer trong FastAPI gửi event chứa <code>s3_key</code>, <code>op</code>, <code>event_id</code>. Một topic có thể cấu hình 5 partitions, nhưng không đồng nghĩa tự có 5 Spark consumer processes.</div>
+  <div class="smallbox"><h4>Polaris: REST Catalog, không phải warehouse</h4>Polaris giữ bảng/namespace và con trỏ tới metadata Iceberg. PostgreSQL là backend persistence của Polaris. File Parquet và metadata Iceberg vẫn nằm trong object storage.</div>
+ </div>
+ <div class="panel" style="padding:20px;margin-top:16px"><div class="panel-title" style="margin-bottom:10px">Phạm vi đề xuất cho demo</div>
+  <div class="help-box"> <strong>Luồng V1:</strong> FastAPI VM2 → MinIO và Kafka VM1 → Spark VM2 → Iceberg và Polaris VM1 → Trino VM2.<br><br>
+   <strong>Điểm kỹ thuật:</strong> Spark Structured Streaming sử dụng checkpoint để theo dõi tiến độ đọc; cần tránh coi fixed <code>kafka.group.id</code> là điều kiện bắt buộc. 5 partitions tạo khả năng chia tải nhưng không bảo đảm mỗi file vào partition riêng, cũng không bảo đảm tốc độ cố định.<br><br>
+   <strong>Upload & lỗi:</strong> cần kiểm tra MinIO PUT thành công trước khi phát Kafka event; với lỗi publish cần có retry/outbox hoặc đối soát raw files để tránh file đã lưu nhưng chưa được xử lý. Kafka/consumer nên hỗ trợ xử lý lặp bằng <code>event_id</code> hoặc <code>file_id</code> và checkpoint.<br><br>
+   <strong>Silver & Gold:</strong> Silver được tạo sau bước clean/normalize. Gold là bảng tổng hợp cho analytics và nên được thiết kế như một job tiếp theo; không tự phát sinh chỉ nhờ dữ liệu có trong Iceberg.<br><br>
+   <strong>Airflow:</strong> nếu tiếp tục sử dụng có thể orchestration scheduled jobs, backfill và tạo Gold; không nằm trong đường chạy bắt buộc của upload realtime.
+  </div>
+  <div class="footlinks"><a target="_blank" rel="noopener noreferrer" href="https://spark.apache.org/docs/3.5.7/structured-streaming-kafka-integration.html">Tài liệu Spark Kafka source</a><a target="_blank" rel="noopener noreferrer" href="https://polaris.apache.org/guides/trino/">Apache Polaris + Trino</a><a target="_blank" rel="noopener noreferrer" href="https://trino.io/docs/current/connector/iceberg.html">Trino Iceberg connector</a></div>
+ </div>
+</section>
+</main>
+<footer class="footer"><div class="container"><strong style="color:#b7cbdf">Vietnamese News Lakehouse v5</strong> — Diagram tương tác và mô phỏng logic offline. Kiến trúc triển khai V1 trên VM1 và VM2. <span style="float:right">Luồng chính: Input → FastAPI → MinIO Bronze ⇢ Kafka → Spark → Iceberg ⇢ Trino</span></div></footer>
+<script>
+'use strict';
+const hosts = {
+ "vm1": {
+  "name": "VM1 — master",
+  "ip": "192.168.1.195",
+  "os": "Ubuntu Server",
+  "cpu": "8 CPU logic",
+  "ram": "15 GiB",
+  "storage": "Docker volumes cho Kafka, MinIO và PostgreSQL",
+  "runtime": "Kafka 3.9.1 · Polaris 1.8.0 · PostgreSQL 16",
+  "docker": "Docker Compose",
+  "load": "Lưu trữ và I/O hạ tầng",
+  "setup": "Kafka, MinIO, Apache Polaris, PostgreSQL",
+  "status": "VM hạ tầng và lưu trữ của V1"
+ },
+ "vm2": {
+  "name": "VM2 — slave02",
+  "ip": "192.168.1.197",
+  "os": "Ubuntu Server",
+  "cpu": "8 CPU logic",
+  "ram": "15 GiB",
+  "storage": "Checkpoint Spark V1 trên host",
+  "runtime": "Spark 3.5.7 · Python 3.12 cho FastAPI · Trino 484",
+  "docker": "Docker Compose",
+  "load": "ETL, upload và truy vấn SQL",
+  "setup": "FastAPI, dashboard, Spark Master/Worker/Streaming và Trino",
+  "status": "VM ứng dụng, xử lý và truy vấn của V1"
+ },
+ "client": {
+  "name": "Trình duyệt / API Client",
+  "ip": "Kết nối từ mạng LAN",
+  "os": "Trình duyệt hoặc REST client",
+  "cpu": "Theo thiết bị người dùng",
+  "ram": "Theo thiết bị người dùng",
+  "storage": "File JSON đầu vào",
+  "runtime": "HTTP REST / multipart",
+  "docker": "Không yêu cầu",
+  "load": "Upload và đọc kết quả",
+  "setup": "Gọi dashboard hoặc API tại 192.168.1.197:8000",
+  "status": "Thiết bị truy cập dashboard"
+ }
+};
+const nodes = {
+ input:{"title":"Input: Upload & API Request","tag":"LAYER 0 · INPUT","host":"client","desc":"Người dùng mở dashboard trên VM2 để upload JSON hoặc đọc bài.","ins":["POST /upload-files với file JSON","POST, PUT, DELETE hoặc GET /articles"],"outs":["HTTP request tới FastAPI trên VM2"],"details":["Dashboard ở http://192.168.1.197:8000/"],"ports":["FastAPI VM2 :8000"]},
+ api:{"title":"FastAPI Ingestion API + Kafka Producer","tag":"LAYER 1 · INGESTION","host":"vm2","desc":"FastAPI trên VM2 nhận JSON. Upload lưu vào MinIO trước rồi mới gửi event Kafka. GET gọi Trino trong mạng Docker của VM2.","ins":["Multipart upload / JSON CRUD / GET từ trình duyệt"],"outs":["S3 PUT tới MinIO VM1 :9000","Kafka produce tới VM1 :9092 sau khi lưu raw","GET gọi trino:8080 nội bộ Docker"],"details":["HTTP 202 xác nhận API đã lưu file và Kafka đã nhận event. Spark tiếp tục xử lý ở bước sau.","Nếu Kafka lỗi sau khi PUT, cần đối soát file đã lưu và event đã gửi."],"ports":["Dashboard và FastAPI VM2 :8000","MinIO VM1 :9000 · Kafka VM1 :9092","Trino trino:8080 nội bộ Docker"]},
+ bronze:{title:'MinIO / Bronze Raw Zone',tag:'LAYER 2 · OBJECT STORAGE',host:'vm1',desc:'S3-compatible object storage giữ JSON gốc để Spark có thể đọc lại từ đường dẫn ổn định.',ins:['FastAPI trên VM2 PUT object qua S3'],outs:['ACK thành công hoặc lỗi cho FastAPI','JSON raw khi Spark GET object bằng s3_key'],details:['Ví dụ: s3://vn-news-lake/bronze_raw/<file_id>.json','MinIO KHÔNG trực tiếp gửi Kafka event. FastAPI làm việc đó.','Raw Bronze là file gốc, chưa phải bảng Iceberg.'],ports:['MinIO S3 API :9000','Console :9001 (quản trị)']},
+ kafka:{title:'Kafka Broker / Topic vn-news-events',tag:'LAYER 3 · EVENT STREAM',host:'vm1',desc:'Nhận event từ FastAPI, lưu và phân phối cho Spark consumer. Event mang metadata hoặc s3_key, không cần chứa nguyên file.',ins:['Kafka Producer trên VM2 gửi event upload/CRUD'],outs:['Event cho Spark trên VM2 qua Kafka source'],details:['1 broker, 5 partition và replication factor 1.','Giữ thứ tự C/U/D cùng bài bằng partition key article_id. File upload có thể dùng file_id.','5 partitions không có nghĩa chắc chắn 5 consumer độc lập hoặc 1 file/partition.'],ports:['Kafka :9092 trên VM1 qua LAN','Controller Kafka dùng listener nội bộ']},
+ source:{"title":"Spark Kafka Source / Event Reader","tag":"LAYER 4 · CONSUME","host":"vm2","desc":"Spark Structured Streaming trên VM2 đọc Kafka và chuyển event vào foreachBatch.","ins":["Event Kafka có event_id, op, file_id và s3_key"],"outs":["Thông tin event và offset cho Spark ETL"],"details":["Micro-batch kích hoạt theo nhịp 5 giây.","Spark dùng checkpoint để lưu tiến độ theo partition."],"ports":["Spark VM2 mở kết nối tới Kafka VM1 :9092","Spark Master UI dùng :8080 trên host VM2"]},
+ transform:{"title":"Spark ETL / Validation / Dedup","tag":"LAYER 5 · COMPUTE","host":"vm2","desc":"Spark dùng s3_key để đọc JSON từ MinIO trên VM1, kiểm tra và chuẩn hóa từng bài.","ins":["Kafka event có s3_key","JSON lưu tại MinIO Bronze VM1"],"outs":["Bản ghi chuẩn hóa theo schema Iceberg","Thao tác UPSERT hoặc DELETE theo sự kiện"],"details":["Spark V1 chạy trong Docker trên VM2.","V1 xử lý từng bài bằng MERGE theo article_id."],"ports":["MinIO VM1 :9000"]},
+ writer:{title:'Spark Iceberg Writer / Commit',tag:'LAYER 6 · WRITE TABLE',host:'vm2',desc:'Spark sử dụng Iceberg runtime để ghi dữ liệu và commit snapshot. Iceberg là table format, không phải server riêng.',ins:['DataFrame đã làm sạch / bản ghi cập nhật / xóa'],outs:['Ghi Parquet, manifest, metadata Iceberg vào MinIO warehouse','Gọi Polaris REST Catalog để commit con trỏ metadata phiên bản mới'],details:['APPEND / MERGE / DELETE chỉ xảy ra khi logic và Iceberg extension được cấu hình phù hợp.','Commit hợp lệ bảo đảm Trino nhìn thấy snapshot mới.','Không mô tả Polaris như nơi chứa Parquet.'],ports:['MinIO VM1 :9000','Polaris VM1 :8181']},
+ warehouse:{title:'MinIO / Iceberg Warehouse (Silver/Gold*)',tag:'LAYER 7 · PHYSICAL DATA',host:'vm1',desc:'Lưu Parquet data files, manifests và JSON metadata của Iceberg. Có thể chứa bảng Silver sau ETL và Gold sau batch tổng hợp riêng.',ins:['Spark Iceberg Writer ghi data + metadata files'],outs:['File/snapshot được Trino đọc khi truy vấn'],details:['Bronze/raw và warehouse là các prefix hoặc bucket logic khác nhau trên cùng MinIO.','Gold* chỉ là hướng mở rộng có job riêng, không tự sinh sau mỗi event.','Polaris giữ bảng + pointer/snapshot ref; warehouse giữ các file dữ liệu và metadata Iceberg.'],ports:['MinIO VM1 :9000 (S3 API)']},
+ polaris:{title:'Apache Polaris REST Catalog',tag:'LAYER 8 · METADATA CATALOG',host:'vm1',desc:'Danh mục Iceberg cho nhiều engine. Spark commit thông tin bảng, Trino hỏi tên bảng và vị trí metadata snapshot hiện hành.',ins:['Iceberg writer gửi commit/metadata update','Trino yêu cầu metadata/catalog lookup'],outs:['Thông tin metadata location/snapshot theo bảng','Lưu catalog state qua PostgreSQL backend'],details:['Polaris không đọc mọi bản ghi bài báo và không chứa Parquet table data.','Tệp metadata Iceberg vẫn lưu ở object storage.','Trino và Spark phải dùng cùng catalog và warehouse nhất quán.'],ports:['Polaris REST trên VM1 :8181','PostgreSQL nội bộ :5432']},
+ postgres:{title:'PostgreSQL — Polaris Backend',tag:'LAYER 8B · INTERNAL METADATA DB',host:'vm1',desc:'Database persistence cho Polaris. Đây là thành phần phụ thuộc catalog, không phải lưu dữ liệu tin tức cuối cùng.',ins:['Catalog state ghi từ Polaris'],outs:['Catalog state trả về cho Polaris'],details:['Không chứa file JSON raw, Parquet hoặc các dòng bài báo trong Iceberg.','Chỉ cần mạng nội bộ Docker Compose trên VM1, không mở public :5432.'],ports:['PostgreSQL :5432 nội bộ Docker']},
+ trino:{"title":"Trino SQL / Iceberg Connector","tag":"LAYER 9 · ANALYTICS QUERY","host":"vm2","desc":"Trino trên VM2 nhận SQL từ FastAPI, tra catalog Polaris và đọc dữ liệu Iceberg từ MinIO trên VM1.","ins":["SQL từ FastAPI","Catalog Polaris VM1","Metadata và dữ liệu Parquet trên MinIO VM1"],"outs":["Kết quả truy vấn cho FastAPI và dashboard"],"details":["Catalog lake đọc bảng lake.news_db.articles.","Trino 484 chạy trong mạng Docker của ứng dụng trên VM2."],"ports":["Trino trino:8080 nội bộ Docker","Polaris VM1 :8181","MinIO VM1 :9000"]},
+ result:{"title":"Output / Query Result / Dashboard","tag":"LAYER 10 · OUTPUT","host":"client","desc":"FastAPI trả kết quả truy vấn từ Trino cho dashboard hoặc REST client.","ins":["Kết quả truy vấn bảng Iceberg"],"outs":["Phản hồi HTTP JSON hoặc bảng bài báo trên dashboard"],"details":["Bài mới có thể đọc được sau khi Spark commit Iceberg."],"ports":["Dashboard và FastAPI VM2 :8000"]}
+};
+const edges = {
+ e1:{d:'M243 135 L286 135',from:'input',to:'api',kind:'write'},
+ e2:{d:'M501 135 L544 135',from:'api',to:'bronze',kind:'write'},
+ e3:{d:'M393 198 L393 272 Q393 278 405 278 L909 278 Q920 278 920 266 L920 198',from:'api',to:'kafka',kind:'write'},
+ e4:{d:'M965 198 L965 382',from:'kafka',to:'source',kind:'write'},
+ e5:{d:'M802 445 L759 445',from:'source',to:'transform',kind:'write'},
+ e6:{d:'M654 198 L654 382',from:'bronze',to:'transform',kind:'write'},
+ e7:{d:'M544 445 L501 445',from:'transform',to:'writer',kind:'write'},
+ e8:{d:'M286 445 L243 445',from:'writer',to:'warehouse',kind:'write'},
+ e9:{d:'M398 508 L398 594 L654 594 L654 698',from:'writer',to:'polaris',kind:'meta'},
+ e10:{d:'M759 763 L802 763',from:'polaris',to:'postgres',kind:'meta',support:true},
+ e11:{d:'M318 198 L263 253 L263 657 L395 698',from:'api',to:'trino',kind:'read'},
+ e12:{d:'M501 763 L544 763',from:'trino',to:'polaris',kind:'read'},
+ e13:{d:'M139 508 L139 618 L260 618 L260 844 L395 844 L395 824',from:'warehouse',to:'trino',kind:'read'},
+ e14:{d:'M286 763 L243 763',from:'trino',to:'result',kind:'read'}
+};
+const flows = {
+ full:{label:'Toàn bộ E2E',steps:[
+  ['e1','input','Client gửi request upload JSON','FastAPI trên VM2 nhận HTTP request'],
+  ['e2','bronze','FastAPI lưu file gốc vào MinIO Bronze','S3 PUT đến VM1 và nhận ACK'],
+  ['e3','kafka','FastAPI phát Kafka event sau khi PUT thành công','1 event/file; chứa s3_key, không chứa file lớn'],
+  ['e4','source','Spark trên VM2 tiêu thụ Kafka event','Đọc topic vn-news-events'],
+  ['e5','transform','Chuyển message cho tác vụ xử lý','Giải mã op, event_id và đường dẫn raw'],
+  ['e6','transform','Spark đọc dữ liệu gốc từ MinIO','GET file raw bằng s3_key (VM2 ↔ VM1)'],
+  ['e7','writer','ETL làm sạch và đưa dữ liệu cho Iceberg writer','Parse → validate → normalize → dedup'],
+  ['e8','warehouse','Writer ghi Parquet + Iceberg metadata lên MinIO','Storage nằm ở VM1, Spark ghi từ VM2'],
+  ['e9','polaris','Spark commit snapshot thông qua Polaris','Catalog cập nhật table pointer'],
+  ['e10','postgres','Polaris cập nhật catalog state trong PostgreSQL','Metadata backend nội bộ trên VM1, không lưu Parquet'],
+  ['e11','trino','Client gửi GET, FastAPI gọi Trino trên VM2','Đây là một request READ mới sau commit'],
+  ['e12','polaris','Trino tra cứu metadata/snapshot từ Polaris','Đọc catalog không phải đọc dữ liệu Parquet'],
+  ['e13','warehouse','Trino đọc data files từ MinIO warehouse','S3/Parquet → Trino query engine'],
+  ['e14','result','Trino thực thi SQL và trả kết quả','Kết quả về FastAPI / dashboard / SQL console']
+ ]},
+ upload:{label:'Upload → Iceberg',steps:[
+  ['e1','api','Client POST /upload-files tới FastAPI','FastAPI trên VM2 nhận file JSON'],
+  ['e2','bronze','FastAPI lưu từng file vào MinIO Bronze','Mỗi file có key riêng, nhận ACK trước publish'],
+  ['e3','kafka','FastAPI publish sự kiện lên Kafka VM1','1 thông báo cho mỗi file đã upload thành công'],
+  ['e4','source','Spark đọc Kafka event','Structured Streaming xử lý theo micro-batch 5 giây'],
+  ['e5','transform','Event đưa vào ETL','Lấy s3_key từ message'],
+  ['e6','transform','Spark đọc raw JSON từ MinIO','VM2 kết nối S3 API trên VM1'],
+  ['e7','writer','Transform dữ liệu và chuẩn bị bảng Iceberg','Validate, clean, dedup và chuẩn hóa schema'],
+  ['e8','warehouse','Ghi data/metadata files vào MinIO warehouse','Silver Table với Parquet'],
+  ['e9','polaris','Iceberg commit snapshot qua Polaris','Đến đây dữ liệu Iceberg đã được commit'],
+  ['e10','postgres','Polaris duy trì metadata trong PostgreSQL','Đây là backend nội bộ, không lưu bài báo']
+ ]},
+ read:{label:'GET → Trino',steps:[
+  ['e1','api','Client GET /articles tới FastAPI VM2','Không phát Kafka event'],
+  ['e11','trino','FastAPI gửi query tới Trino trên VM2','trino:8080 nội bộ Docker'],
+  ['e12','polaris','Trino hỏi metadata qua Polaris REST','Catalog trả location của snapshot'],
+  ['e13','warehouse','Trino lấy dữ liệu Parquet từ MinIO','S3 GET các files cần quét'],
+  ['e14','result','Trino trả kết quả query','FastAPI trả JSON hoặc SQL console hiển thị']
+ ]},
+ crud:{label:'CRUD Write',steps:[
+  ['e1','api','Client POST/PUT/DELETE /articles','Lệnh ghi sẽ không đọc Trino'],
+  ['e3','kafka','FastAPI phát C/U/D event','Không cần bước lưu file raw cho CUD dạng record'],
+  ['e4','source','Spark tiêu thụ event CUD','Giữ partition key article_id cho cùng bài'],
+  ['e5','transform','Spark phân loại CREATE/UPDATE/DELETE','Kiểm tra schema, idempotency, thứ tự sự kiện'],
+  ['e7','writer','Iceberg Writer thực hiện APPEND/MERGE/DELETE','Xử lý bản ghi trong Iceberg table'],
+  ['e8','warehouse','Ghi snapshot mới vào MinIO','Thay đổi file/metadata theo Iceberg'],
+  ['e9','polaris','Commit snapshot vào Polaris','Hoàn tất thao tác ghi; GET sẽ đọc snapshot mới'],
+  ['e10','postgres','Catalog lưu trạng thái trong PostgreSQL','Backend nội bộ của Polaris trên VM1']
+ ]}
+};
+let currentMode='full', stepIndex=0, playing=false, timer=null, edgeAnimFrame=null, selectedNode='api', selectedHost='vm2';
+const $=x=>document.getElementById(x);
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function buildEdges(){let holder=$('edge-paths');holder.innerHTML=Object.entries(edges).map(([id,e])=>`<path id="path-${id}" class="edge ${e.support?'support':''}" d="${e.d}" marker-end="url(#arr-muted)"/>`).join('')}
+function specs(h){return `<div class="detail-spec">${[['Địa chỉ',h.ip],['CPU',h.cpu],['RAM',h.ram],['Hệ điều hành',h.os],['Runtime',h.runtime],['Storage',h.storage],['Docker',h.docker],['Tải dự kiến',h.load]].map(([k,v])=>`<div class="spec"><label>${esc(k)}</label><strong>${esc(v)}</strong></div>`).join('')}</div>`}
+function list(items){return `<ul>${items.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`}
+function selectNode(id,{keepStep=true}={}){const d=nodes[id];if(!d)return;selectedNode=id;const h=hosts[d.host];$('inspect-title').textContent=d.title;$('inspect-desc').textContent=d.desc;$('inspect-status').textContent=h.name;$('inspect-body').innerHTML=`<div class="detail-block"><h4>Máy đang đảm nhiệm</h4><p><strong>${esc(h.name)}</strong><br>${esc(h.status)}</p></div><div class="detail-block"><h4>Cấu hình phần cứng & runtime</h4>${specs(h)}</div><div class="detail-block"><h4>Vai trò / luồng vào</h4>${list(d.ins)}</div><div class="detail-block"><h4>Luồng ra</h4>${list(d.outs)}</div><div class="detail-block"><h4>Port & kết nối</h4>${list(d.ports)}</div><div class="detail-block"><h4>Ghi chú kiến trúc</h4>${list(d.details)}</div>`;document.querySelectorAll('.graph-node').forEach(n=>n.classList.toggle('active',n.dataset.id===id));if(!keepStep)paintStep();}
+function changeTab(tab){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));document.querySelectorAll('.page-tab').forEach(x=>x.classList.toggle('active',x.id==='tab-'+tab));if(tab==='network')showHost(selectedHost)}
+function makeLog(text,host){const line=document.createElement('div');line.className='logrow';const time=new Date().toLocaleTimeString('vi-VN',{hour12:false});line.innerHTML=`<span class="small">${esc(time)} · Simulation</span><br><b>${esc(host)}</b> ${esc(text)}`;$('activity-log').prepend(line);while($('activity-log').children.length>15)$('activity-log').lastChild.remove()}
+function stop(){playing=false;clearTimeout(timer);timer=null;cancelAnimationFrame(edgeAnimFrame);$('moving-particles').innerHTML='';$('play-btn').textContent='▶ Chạy mô phỏng'}
+function changeMode(mode){if(!flows[mode])return;stop();currentMode=mode;stepIndex=0;document.querySelectorAll('.mode').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));$('activity-log').innerHTML='';paintStep(false)}
+function markerFor(e){return e.kind==='meta'?'url(#arr-meta)':e.kind==='read'?'url(#arr-read)':'url(#arr-write)'}
+function visibleEdges(){const f=flows[currentMode];return new Set(f.steps.map(s=>s[0]))}
+function colorStep(edge){return edge.kind==='meta'?'#ae92ff':edge.kind==='read'?'#4bd9c5':'#ffbd58'}
+function animateDot(edgeId,ms){cancelAnimationFrame(edgeAnimFrame);$('moving-particles').innerHTML='';const p=$('path-'+edgeId);if(!p)return;const total=p.getTotalLength(),e=edges[edgeId];const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');dot.setAttribute('r','6');dot.setAttribute('fill',colorStep(e));dot.setAttribute('stroke','#101929');dot.setAttribute('stroke-width','2');dot.style.filter='drop-shadow(0 0 7px '+colorStep(e)+')';$('moving-particles').append(dot);const start=performance.now();function frame(now){let t=Math.min(1,(now-start)/ms);let q=p.getPointAtLength(total*t);dot.setAttribute('cx',q.x);dot.setAttribute('cy',q.y);if(t<1){edgeAnimFrame=requestAnimationFrame(frame)}else{$('moving-particles').innerHTML=''}}edgeAnimFrame=requestAnimationFrame(frame)}
+function paintStep(log=true){const s=flows[currentMode].steps[stepIndex],num=flows[currentMode].steps.length;if(!s)return;const [eid,nid,title,message]=s;const visible=visibleEdges();document.querySelectorAll('.edge').forEach(el=>{const id=el.id.slice(5),e=edges[id],isVis=visible.has(id);el.className.baseVal='edge'+(e.support?' support':'')+(isVis?' selected '+(e.kind==='meta'?'meta':e.kind==='read'?'read':'write'):' dim')+(id===eid?' current':'');el.setAttribute('marker-end',isVis?markerFor(e):'url(#arr-muted)')});const visited=new Set(flows[currentMode].steps.slice(0,stepIndex+1).flatMap(s=>[edges[s[0]].from,edges[s[0]].to]));document.querySelectorAll('.graph-node').forEach(el=>{el.classList.toggle('dim',!visited.has(el.dataset.id)&&el.dataset.id!==selectedNode);el.classList.toggle('current',el.dataset.id===nid)});['raw','event','catalog','trino','read'].forEach(tag=>{const el=$('label-'+tag);if(el)el.classList.toggle('active',[['raw','e6'],['event','e3'],['catalog','e9'],['trino','e13'],['read','e11']].some(([k,id])=>k===tag&&id===eid))});$('step-count').textContent=`Bước ${stepIndex+1}/${num}`;$('step-title').textContent=title;$('step-message').textContent=message;$('step-host').textContent=hosts[nodes[nid].host].name;$('progress-fill').style.width=((stepIndex+1)/num*100)+'%';selectNode(nid);if(log)makeLog(title,hosts[nodes[nid].host].name);animateDot(eid,Math.max(350,Math.min(1150,Number($('speed').value)*.65)))}
+function nextStep(auto=false){if(stepIndex>=flows[currentMode].steps.length-1){stop();$('play-btn').textContent='↻ Chạy lại từ đầu';return false;}stepIndex++;paintStep();return true}
+function play(){if(playing){stop();return}if(stepIndex>=flows[currentMode].steps.length-1){stepIndex=0;$('activity-log').innerHTML=''}paintStep(true);playing=true;$('play-btn').textContent='Ⅱ Tạm dừng';function loop(){if(!playing)return;timer=setTimeout(()=>{if(nextStep(true)){loop()}},Number($('speed').value))}loop()}
+function goReset(){stop();stepIndex=0;$('activity-log').innerHTML='';paintStep(false)}
+function showHost(key){const h=hosts[key];if(!h)return;selectedHost=key;$('net-title').textContent=h.name;$('net-desc').textContent=h.status;$('net-body').innerHTML=`<div class="detail-block"><h4>Địa chỉ IP / máy</h4><p>${esc(h.ip)}</p></div><div class="detail-block"><h4>Resource & runtime</h4>${specs(h)}</div><div class="detail-block"><h4>Các dịch vụ và trách nhiệm</h4><p>${esc(h.setup)}</p></div><div class="detail-block"><h4>Mức tải dự kiến</h4><p>${esc(h.load)}</p></div>`;document.querySelectorAll('.net-machine').forEach(n=>n.classList.toggle('active',n.dataset.hostCard===key));document.querySelectorAll('[data-link]').forEach(n=>n.classList.remove('active'));document.querySelectorAll('[data-net-path]').forEach(n=>n.classList.remove('active'))}
+const links = {
+ "client-api": [
+  "Trình duyệt → FastAPI VM2",
+  "Trình duyệt mở dashboard và gửi upload hoặc GET tới VM2 qua HTTP :8000.",
+  [
+   "vm2"
+  ]
+ ],
+ "api-vm1": [
+  "FastAPI VM2 → MinIO và Kafka VM1",
+  "FastAPI lưu file gốc vào MinIO :9000 rồi gửi một event cho file đó lên Kafka :9092.",
+  [
+   "vm2",
+   "vm1"
+  ]
+ ],
+ "spark-vm1": [
+  "Spark VM2 → hạ tầng VM1",
+  "Spark đọc Kafka :9092, tải JSON và ghi file Iceberg qua MinIO :9000, rồi commit qua Polaris :8181.",
+  [
+   "vm2",
+   "vm1"
+  ]
+ ],
+ "api-trino": [
+  "FastAPI VM2 → Trino VM2",
+  "FastAPI gọi trino:8080 trong mạng Docker để truy vấn lake.news_db.articles. Cổng 8080 trên host VM2 dành cho Spark UI.",
+  [
+   "vm2"
+  ]
+ ],
+ "trino-vm1": [
+  "Trino VM2 → Polaris và MinIO VM1",
+  "Trino gọi Polaris :8181 để tra catalog, rồi đọc metadata và file Parquet của Iceberg từ MinIO :9000.",
+  [
+   "vm2",
+   "vm1"
+  ]
+ ],
+ "polaris-postgres": [
+  "Polaris VM1 → PostgreSQL VM1",
+  "Polaris kết nối PostgreSQL :5432 trong mạng Docker của VM1 để lưu trạng thái catalog.",
+  [
+   "vm1"
+  ]
+ ]
+};
+function showLink(key){
+  const link=links[key];
+  if(!link)return;
+  const [title,description,machines]=link;
+  $('net-title').textContent=title;
+  $('net-desc').textContent=description;
+  $('net-body').innerHTML=machines.map(id=>{
+    const h=hosts[id];
+    return `<div class="detail-block"><h4>${esc(h.name)}</h4>${specs(h)}</div>`;
+  }).join('');
+  document.querySelectorAll('.net-machine').forEach(n=>n.classList.toggle('active',machines.includes(n.dataset.hostCard)));
+  document.querySelectorAll('[data-link]').forEach(n=>n.classList.toggle('active',n.dataset.link===key));
+  document.querySelectorAll('[data-net-path]').forEach(n=>n.classList.toggle('active',n.dataset.netPath===key));
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>changeTab(b.dataset.tab)));document.querySelectorAll('.mode').forEach(b=>b.addEventListener('click',()=>changeMode(b.dataset.mode)));document.querySelectorAll('.graph-node').forEach(b=>b.addEventListener('click',()=>selectNode(b.dataset.id)));document.querySelectorAll('.net-machine').forEach(b=>b.addEventListener('click',()=>showHost(b.dataset.hostCard)));document.querySelectorAll('[data-link]').forEach(row=>row.addEventListener('click',()=>showLink(row.dataset.link)));document.querySelectorAll('[data-net-path]').forEach(row=>row.addEventListener('click',()=>showLink(row.dataset.netPath)));$('play-btn').addEventListener('click',play);$('next-btn').addEventListener('click',()=>{stop();if(!nextStep())return});$('reset-btn').addEventListener('click',goReset);$('clear-log').addEventListener('click',()=>$('activity-log').innerHTML='');$('show-host').addEventListener('click',()=>{selectedHost=nodes[selectedNode].host==='client'?'vm2':nodes[selectedNode].host;changeTab('network');showHost(selectedHost)});$('show-network').addEventListener('click',()=>{changeTab('network');showHost(nodes[selectedNode].host==='client'?'vm2':nodes[selectedNode].host)});document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop()});
+buildEdges();changeMode('full');selectNode('input');showHost('vm1');setTimeout(()=>{if(document.visibilityState==='visible'&&!playing)play()},1600);
+</script>
+</body>
+</html>

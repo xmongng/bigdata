@@ -1,28 +1,43 @@
 # Vietnamese News Lakehouse
 
-V1 triển khai trên VM1 và VM2 từ mã nguồn quản lý trong `bigdata`. Workspace cũng chứa mã V2 staging và tài liệu đối chiếu kiến trúc bốn máy ban đầu.
+Hệ thống Lakehouse xử lý tin tức tiếng Việt theo luồng realtime trên kiến trúc **2 VM** (1 phiên bản mã nguồn thống nhất, quản lý lịch sử bằng Git).
 
-- [Kiến trúc V1](docs/architecture-current.md) và [inventory đã đối chiếu](docs/runtime-inventory.md)
-- [Triển khai V1 trên hai VM và kiểm tra độ trễ Spark](docs/v1-two-vms.md)
-- [Kiến trúc V2](docs/architecture-target.md), [vận hành staging](docs/operations.md), [kế hoạch chuyển đổi](docs/migration-v1-to-v2.md)
-- [Audit bảo mật](docs/security.md) và [rà soát mức độ hoàn thiện V2](docs/v2-readiness.md)
+## Kiến trúc 2 VM
 
-## Kiểm tra local trên Mac hoặc Windows
+| Máy ảo | IP LAN | Thành phần & Cổng Web UI | Compose file |
+| --- | --- | --- | --- |
+| **VM1 (`master`)** | `192.168.1.195` | MinIO (`:9000`, Console `:9001`), Kafka (`:9092`), Kafka UI (`:8085`), Polaris (`:8181`), PostgreSQL (`:5432` nội bộ) | `infrastructure/docker/compose.vm1.yaml` |
+| **VM2 (`slave02`)** | `192.168.1.197` | Spark 3.5.7 Master (`:8080`), Worker (`:8081`), Streaming App UI (`:4040`), History Server (`:18080`) | `infrastructure/docker/compose.vm2-spark.yaml` |
+| **VM2 (`slave02`)** | `192.168.1.197` | Trino 484 (Web UI `:8082`), `ingestion-api` (`:8000`), `query-api` (`:8001`) | `infrastructure/docker/compose.vm2-apps.yaml` |
 
-Tại root thực tế chứa `CODEX_LAKEHOUSE_HANDOFF.md`, dùng Python 3.12 và Node 22 trở lên.
+- [Kiến trúc hệ thống](docs/architecture.md) và [Sơ đồ tương tác HTML](docs/architecture-diagram.html)
+- [Hướng dẫn triển khai & vận hành 2 VM](docs/operations.md)
+- [Checklist nghiệm thu](docs/readiness.md) và [Bảo mật & Git private](docs/security.md)
+- [Hướng dẫn đọc hiểu code](docs/learning-guide.md)
 
-```text
+## Cấu trúc thư mục
+
+- `services/ingestion-api/`: FastAPI nhận upload/CRUD, ghi Outbox (SQLite hiện tại, dự kiến chuyển sang PostgreSQL), lưu Bronze lên MinIO và phát Kafka event.
+- `services/query-api/`: FastAPI truy vấn bảng Iceberg qua Trino (ẩn bản ghi tombstone).
+- `services/dashboard/`: Giao diện web dashboard (tách riêng từ bản trước để tích hợp với `ingestion-api` và `query-api`).
+- `pipelines/spark/`: Spark Structured Streaming đọc Kafka → tải JSON từ MinIO → chuẩn hóa → MERGE vào bảng Iceberg qua Polaris.
+- `infrastructure/`: Docker Compose cho VM1/VM2, Kafka topic script, Polaris catalog provisioning, PostgreSQL init schema, Trino Iceberg catalog.
+- `configs/`: Template biến môi trường `.env.example` cho từng cụm (`vm1`, `vm2-apps`, `vm2-spark`).
+- `sql/`: DDL bảng Silver (`sql/silver/articles.sql`) và truy vấn Gold mẫu (`sql/gold/topic_stats.sql`).
+- `scripts/`: Script kiểm thử local, quét secret, smoke test E2E, kiểm tra trạng thái 2 VM và benchmark.
+
+## Kiểm tra local (Windows / macOS)
+
+Yêu cầu Python 3.12+ và Node 22+:
+
+```bash
 node scripts/scan-secrets.mjs
 python -B scripts/test_apis.py
+(cd pipelines/spark && python -B -m unittest discover -s tests)
 ```
 
-Từ `pipelines/spark`, chạy `python -B -m unittest discover -s tests`.
-Python tests API cần dependency trong `requirements-test.txt`; các adapter hạ tầng được mock. Chạy `bash scripts/check-local.sh` bằng Bash để kiểm tra syntax shell, Compose và preview. Trên Windows có thể dùng Git Bash hoặc chạy `docker compose config --quiet` theo các biến trong script. CI dùng cùng bộ test này.
+Để kiểm tra syntax shell và toàn bộ Docker Compose (Git Bash / macOS / Linux):
 
-## Git private
-
-Đọc audit và review toàn bộ file. Khi đã duyệt baseline, nếu chưa có Git thì chạy `git init -b main`, stage từng file hoặc nhóm đã review, rồi chạy `node scripts/scan-secrets.mjs --staged`, `git diff --cached --check`, `git diff --cached --stat` và `git diff --cached --name-only`. Commit sau khi diff sạch và được duyệt.
-
-Sau đó tạo private repo trống trên nền tảng được chọn, kiểm tra trạng thái Private và URL chính thức, chạy `git remote add origin <PRIVATE_REPOSITORY_URL>` nếu chưa có origin. Chỉ sau xác nhận mới chạy `git push -u origin main`.
-
-`infrastructure/docker/compose.yaml`, `infrastructure/polaris/provision_catalog.py` và `trino/catalog/lake.properties` là snapshot V1. `compose.staging.yaml` và `compose.vm2.yaml` là cấu hình V2, cần môi trường đã cách ly và nghiệm thu. `compose.production.yaml` còn để trống.
+```bash
+bash scripts/check-local.sh
+```
