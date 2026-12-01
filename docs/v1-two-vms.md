@@ -78,3 +78,53 @@ Ngày 26/11/2026, hệ thống thực hiện một lượt kiểm thử toàn lu
 Khoảng 23,50 giây bao gồm thời gian chờ micro-batch, đọc Kafka và MinIO, thực hiện `MERGE` và commit Iceberg, cùng thời gian truy vấn và kiểm tra lặp lại. Cấu hình 5 giây quy định nhịp kích hoạt micro-batch. Phép thử đo hai khoảng thời gian nêu trong bảng, nên chưa xác định được độ trễ của từng công đoạn.
 
 **Kết luận nghiệm thu:** Đạt yêu cầu kiểm thử chức năng end-to-end trên hai VM với một bài mới. Số đo 23,50 giây áp dụng cho lượt thử sau triển khai này. Đánh giá độ trễ khi hệ thống chạy ổn định cần thêm các lượt đo lặp lại.
+
+## Đo lặp thời gian và tài nguyên
+
+Spark Structured Streaming đảm nhiệm xử lý gần thời gian thực. Kafka giữ thông báo, Spark đọc theo micro-batch 5 giây và Trino đọc phiên bản đã commit của bảng Iceberg. V1 cấu hình `maxOffsetsPerTrigger=20` cho số offset Kafka trong mỗi trigger. Một event có thể trỏ tới file chứa nhiều bài. [Spark Structured Streaming](https://spark.apache.org/docs/3.5.7/structured-streaming-programming-guide.html)
+
+Các giới hạn Spark V1 nằm trong [Compose](../pipelines/spark/v1/compose.yml) và [launcher](../pipelines/spark/v1/launch-offline.sh).
+
+| Thành phần | Giới hạn CPU container | Giới hạn RAM container | Cấu hình Spark |
+| --- | ---: | ---: | --- |
+| Master | 0,5 CPU | 512 MiB | Điều phối tài nguyên |
+| Worker | 2 CPU | 2 GiB | Cấp 2 core và 1 GiB cho executor |
+| Streaming driver | 1,5 CPU | 2 GiB | Driver heap 1 GiB, executor heap 1 GiB, tổng 2 executor core |
+
+Trên Windows, từ thư mục `bigdata`, chạy từng kịch bản với cùng cấu hình Spark. Mỗi lượt tạo một file JSON có ID tổng hợp riêng và giữ các bài để đối chiếu. Bỏ lượt làm nóng khỏi thống kê chính.
+
+```powershell
+node scripts/benchmark_v1_two_vm.mjs http://192.168.1.197:8000 1 1
+node scripts/benchmark_v1_two_vm.mjs http://192.168.1.197:8000 5 1 | Tee-Object v1-latency-1.jsonl
+node scripts/benchmark_v1_two_vm.mjs http://192.168.1.197:8000 5 10 | Tee-Object v1-latency-10.jsonl
+```
+
+Ghi thời gian upload, thời gian từ HTTP `202` đến lần đọc thấy đủ bài, tổng thời gian đầu cuối và header `Server-Timing` của API. Mỗi kịch bản có min, trung vị, trung bình, max và độ lệch chuẩn mẫu. Phép thử kiểm tra lại sau khoảng nghỉ 1 giây giữa các lần truy vấn. Số đo đến Trino gồm thời gian chờ của phép kiểm tra. Giữ nguyên kích thước bài, cấu hình và khoảng kiểm tra khi so sánh trước và sau tối ưu.
+
+Trong hai terminal VM, chạy [script lấy mẫu Docker](../scripts/sample-v1-resources.sh) trước benchmark, rồi dừng sau lượt cuối. `$repo` trỏ tới bản `bigdata` đã đồng bộ, có script lấy mẫu. Tên container bên dưới là tên đã ghi nhận ở lần triển khai V1.
+
+```bash
+# VM1
+bash "$repo/scripts/sample-v1-resources.sh" \
+  vnnews-kafka-1 vnnews-minio-1 vnnews-polaris-1 vnnews-postgres-1 > v1-vm1-resources.jsonl
+
+# VM2
+bash "$repo/scripts/sample-v1-resources.sh" \
+  spark-master spark-worker spark-streaming vnnews-v1-app-api-1 vnnews-v1-app-trino-1 > v1-vm2-resources.jsonl
+```
+
+Các mẫu có timestamp UTC, CPU, RAM, bộ đếm mạng và I/O. Ghép với thời điểm `202`, `FILE_OK` và `BATCH_OK` theo `s3_key`. Dùng chênh lệch giữa các mẫu cho bộ đếm mạng và I/O. Cần thêm số liệu tiến độ từng batch của Spark để phân biệt thời gian xử lý trong engine với thời gian chờ ngoài engine.
+
+## Spark lazy evaluation và ghi theo lô
+
+Trong V1, `selectExpr()` và `orderBy()` tạo kế hoạch, còn `collect()` kích hoạt và đưa event về driver. Các lệnh Python `boto3.get_object()` và `json.loads()` chạy khi hàm được gọi. Sau đó V1 dùng DataFrame một dòng và chạy một `MERGE` cho mỗi bài. [Mã V1](../pipelines/spark/reference/streaming_job.py) · [Spark SQL và DataFrames](https://spark.apache.org/docs/3.5.7/sql-programming-guide.html)
+
+V2 đã có mã gom các thay đổi một micro-batch vào một DataFrame và chạy một `MERGE`. Tính năng này cần nghiệm thu trên staging với nhiều bài, hai event cho cùng `article_id`, `DELETE` và chạy lại batch. Khi so sánh hiệu năng, giữ nguyên số bài, số file, dữ liệu đầu vào và giới hạn CPU/RAM. [Writer V2](../pipelines/spark/src/iceberg_writer.py) · [Điều kiện nghiệm thu V2](v2-readiness.md)
+
+## PostgreSQL làm bộ đệm và Trino đọc hai nguồn
+
+PostgreSQL V1 đang lưu trạng thái catalog Polaris trong database `polaris`. Trino V1 dùng catalog `lake` để đọc bảng Iceberg. V2 staging có outbox SQLite. Nếu bổ sung PostgreSQL để lưu dữ liệu ứng dụng chờ xử lý, dùng schema hoặc database ứng dụng riêng và cấp quyền đọc giới hạn cho catalog PostgreSQL của Trino. [Compose VM1](../infrastructure/docker/compose.yaml) · [Catalog Iceberg](../trino/catalog/lake.properties) · [Kiến trúc V2](architecture-target.md) · [Trino PostgreSQL connector](https://trino.io/docs/current/connector/postgresql.html)
+
+Một phương án đồng bộ là ghi dữ liệu đệm và outbox trong cùng transaction PostgreSQL. Tiến trình phát outbox gửi Kafka với `event_id` ổn định để hỗ trợ retry. Spark `MERGE` vào Iceberg theo `article_id` và phiên bản ứng dụng. Sau khi commit Iceberg thành công mới đánh dấu bản ghi PostgreSQL đã đồng bộ. Khi mất xác nhận, xử lý lại cùng `event_id` và phiên bản phải giữ nguyên kết quả. V1 hiện chưa triển khai luồng này.
+
+Nếu Trino cần hợp nhất bài đã commit và bài mới còn nằm ở PostgreSQL, cấu hình hai catalog và dùng `UNION ALL` trong một view, sau đó chọn một bản ghi mỗi `article_id` theo `version` giảm dần. Cần dùng cùng quy ước phiên bản ở hai nguồn và quy định thứ tự ưu tiên khi bằng nhau. Với xóa, chọn phiên bản mới nhất trước rồi lọc tombstone để tránh lấy lại phiên bản cũ. Nếu chỉ cần xem trạng thái đồng bộ của bài, dùng `LEFT JOIN` bảng trạng thái PostgreSQL với Iceberg theo `article_id` và phiên bản. Truy vấn qua hai catalog không tạo một snapshot chung giữa hai hệ lưu trữ, nên kết quả phản ánh đồng bộ nhất quán cuối cùng. [Truy vấn Trino](https://trino.io/docs/current/sql/select.html) · [PostgreSQL connector](https://trino.io/docs/current/connector/postgresql.html)
