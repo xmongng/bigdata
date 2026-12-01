@@ -15,7 +15,7 @@ services:
   trino:
     <<: *app
     image: ${TRINO_IMAGE:-trinodb/trino:484}
-    mem_limit: 2g
+    mem_limit: 4g
     ports:
       - "${VM2_BIND_IP:-192.168.1.197}:${TRINO_UI_PORT:-8082}:8080"
     volumes:

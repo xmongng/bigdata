@@ -46,15 +46,15 @@ services:
       - org.apache.spark.deploy.worker.Worker
       - spark://spark-master:7077
       - --cores
-      - "2"
+      - "4"
       - --memory
-      - 1g
+      - 3g
       - --webui-port
       - "8081"
     ports:
       - "${VM2_BIND_IP:-192.168.1.197}:${SPARK_WORKER_UI_PORT:-8081}:8081"
-    mem_limit: 2g
-    cpus: 2.0
+    mem_limit: 4g
+    cpus: 4.0
     environment:
       SPARK_DAEMON_MEMORY: 384m
 

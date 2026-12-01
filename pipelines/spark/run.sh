@@ -18,7 +18,10 @@ mkdir -p /state/spark-events /state/spark-logs
 exec /opt/spark/bin/spark-submit \
   --master "${SPARK_MASTER_URL:-spark://spark-master:7077}" \
   --deploy-mode client \
-  --driver-memory 1g --executor-memory 1g --executor-cores 2 --total-executor-cores 2 \
+  --driver-memory "${SPARK_DRIVER_MEMORY:-1536m}" \
+  --executor-memory "${SPARK_EXECUTOR_MEMORY:-3g}" \
+  --executor-cores "${SPARK_EXECUTOR_CORES:-4}" \
+  --total-executor-cores "${SPARK_TOTAL_EXECUTOR_CORES:-4}" \
   --conf "spark.driver.host=${SPARK_DRIVER_HOST:-spark-streaming}" \
   --conf spark.driver.bindAddress=0.0.0.0 \
   --conf "spark.ui.port=${SPARK_UI_PORT:-4040}" \
