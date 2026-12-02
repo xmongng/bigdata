@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kho file · Lakehouse Tin Việt</title>
+  <link rel="stylesheet" href="/drive/drive.css?v=3">
+  <script src="/drive/drive.js?v=3" defer></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">L</span><span><strong>Lakehouse</strong><small>Kho tin Việt</small></span></div>
+      <div class="new-menu-wrap">
+        <button class="new-button" id="new-menu-button" type="button" aria-haspopup="menu" aria-expanded="false"><span aria-hidden="true">＋</span> Mới</button>
+        <div class="new-menu" id="new-menu" role="menu" hidden>
+          <button id="action-new-folder" type="button" role="menuitem"><span class="menu-icon" aria-hidden="true">▣</span><span>Thư mục mới</span></button>
+          <div class="menu-separator" role="separator"></div>
+          <button id="action-upload-files" type="button" role="menuitem"><span class="menu-icon" aria-hidden="true">⇧</span><span>Tải tệp lên</span></button>
+          <button id="action-upload-folder" type="button" role="menuitem"><span class="menu-icon" aria-hidden="true">▰</span><span>Tải thư mục lên</span></button>
+        </div>
+      </div>
+      <nav aria-label="Điều hướng chính">
+        <button class="nav-active" id="home" type="button"><span aria-hidden="true">▦</span> Tệp của tôi</button>
+      </nav>
+      <div class="sidebar-note"><strong>Kho lưu trữ</strong><p>File JSON được nhận vào Bronze, sau đó gửi qua Kafka để xử lý.</p></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div class="topbar-title">Không gian làm việc <span>/</span> Kho file</div><a href="/docs" target="_blank" rel="noopener">Tài liệu API</a></header>
+      <div class="content">
+        <div class="page-heading"><div><p class="eyebrow">QUẢN LÝ DỮ LIỆU</p><h1>Tệp của tôi</h1><p class="intro">Sắp xếp file tin tức vào thư mục và theo dõi từng lượt tải lên.</p></div></div>
+        <div class="breadcrumbs" id="breadcrumbs" aria-label="Đường dẫn thư mục"></div>
+        <input id="file-input" type="file" accept=".json,application/json" multiple hidden>
+        <input id="folder-input" type="file" accept=".json,application/json" webkitdirectory directory multiple hidden>
+        <section class="section"><div class="section-title"><h2>Thư mục</h2><span id="folder-count"></span></div><div class="folder-grid" id="folders"></div></section>
+        <section class="section"><div class="section-title"><h2>Tệp đã tải lên</h2><div class="section-tools"><span id="file-count"></span><button id="refresh" type="button" aria-label="Làm mới">↻ Làm mới</button></div></div><div class="file-list" id="files"></div></section>
+      </div>
+    </main>
+  </div>
+  <section class="queue" id="queue" aria-label="Tiến trình tải lên" hidden><div class="queue-heading"><div><strong>Tiến trình tải lên</strong><span id="queue-summary"></span></div><button id="queue-close" type="button" aria-label="Đóng danh sách">×</button></div><div id="queue-items"></div></section>
+  <dialog id="folder-dialog"><form id="folder-form"><div class="dialog-icon" aria-hidden="true">▣</div><h2>Thư mục mới</h2><p>Tạo trong <strong id="folder-location">Tệp của tôi</strong></p><label for="folder-name">Tên thư mục</label><input id="folder-name" name="name" maxlength="120" required autocomplete="off" placeholder="Ví dụ: Tin công nghệ"><p class="form-error" id="folder-error" role="alert"></p><div class="dialog-actions"><button class="button subtle" id="cancel-folder" type="button">Hủy</button><button class="button primary" type="submit">Tạo thư mục</button></div></form></dialog>
+  <dialog id="rename-dialog"><form id="rename-form"><div class="dialog-icon file-dialog-icon" aria-hidden="true">JSON</div><h2>Đổi tên tệp</h2><p>Nhập tên mới cho file JSON.</p><label for="rename-name">Tên tệp</label><input id="rename-name" name="name" maxlength="255" required autocomplete="off"><p class="form-error" id="rename-error" role="alert"></p><div class="dialog-actions"><button class="button subtle" id="cancel-rename" type="button">Hủy</button><button class="button primary" type="submit">Lưu</button></div></form></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -23,6 +23,16 @@ def create_outbox():
         s3.put_object(Bucket=settings.bucket, Key=key, Body=content,
                       ContentType="application/json")
 
+    def read(key):
+        response = s3.get_object(Bucket=settings.bucket, Key=key)
+        try:
+            return response["Body"].read()
+        finally:
+            response["Body"].close()
+
+    def remove(key):
+        s3.delete_object(Bucket=settings.bucket, Key=key)
+
     def publish(key, event):
         results = []
         producer.produce(settings.topic, key=key.encode(), value=json.dumps(event).encode(),
@@ -30,7 +40,7 @@ def create_outbox():
         if producer.flush(9) or results != [None]:
             raise RuntimeError("Kafka did not confirm delivery")
 
-    return Outbox(settings.outbox, store, publish)
+    return Outbox(settings.outbox, store, publish, read, remove)
 
 
 if __name__ == "__main__":

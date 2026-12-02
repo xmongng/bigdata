@@ -17,7 +17,7 @@ services:
     image: ${TRINO_IMAGE:-trinodb/trino:484}
     mem_limit: 4g
     ports:
-      - "${VM2_BIND_IP:-192.168.1.197}:${TRINO_UI_PORT:-8082}:8080"
+      - "${VM2_BIND_IP:-0.0.0.0}:${TRINO_UI_PORT:-8082}:8080"
     volumes:
       - ../trino/catalog/lake.properties:/etc/trino/catalog/lake.properties:ro
 
@@ -26,9 +26,10 @@ services:
     build:
       context: ../../services/ingestion-api
     ports:
-      - "${VM2_BIND_IP:-192.168.1.197}:${INGESTION_API_PORT:-8000}:8000"
+      - "${VM2_BIND_IP:-0.0.0.0}:${INGESTION_API_PORT:-8000}:8000"
     volumes:
       - ../../services/ingestion-api/src:/app/src:ro
+      - ../../services/ingestion-api/web:/app/web:ro
       - outbox-data:/state/outbox
 
   query-api:
@@ -39,7 +40,7 @@ services:
       trino:
         condition: service_healthy
     ports:
-      - "${VM2_BIND_IP:-192.168.1.197}:${QUERY_API_PORT:-8001}:8000"
+      - "${VM2_BIND_IP:-0.0.0.0}:${QUERY_API_PORT:-8001}:8000"
     volumes:
       - ../../services/query-api/src:/app/src:ro
 
