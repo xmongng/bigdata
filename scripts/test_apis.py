@@ -34,8 +34,10 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.store, self.publish = Mock(), Mock()
-        self.outbox = Outbox(Path(self.temp.name) / "outbox.sqlite", self.store, self.publish)
+        self.store, self.publish, self.reader, self.remover = Mock(), Mock(), Mock(), Mock()
+        self.reader.return_value = b'{"article_id":"story"}'
+        self.outbox = Outbox(Path(self.temp.name) / "outbox.sqlite", self.store, self.publish,
+                             self.reader, self.remover)
         ingest.app.dependency_overrides[ingest.get_outbox] = lambda: self.outbox
         self.addCleanup(ingest.app.dependency_overrides.clear)
         self.client = TestClient(ingest.app)
@@ -51,6 +53,48 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post("/upload-files", files=files + [
             ("files", ("bad.json", b"{}"))]).status_code, 422)
         self.assertEqual(self.store.call_count, 2)
+
+    def test_drive_folders_and_upload_destination(self):
+        self.assertEqual(self.client.get("/", follow_redirects=False).headers["location"], "/drive")
+        self.assertEqual(self.client.get("/drive").status_code, 200)
+        self.assertEqual(self.client.get("/drive/drive.js").status_code, 200)
+        root = self.client.get("/api/drive")
+        self.assertEqual(root.status_code, 200)
+        self.assertEqual(root.json()["path"], [])
+        created = self.client.post("/api/drive/folders", json={"name": "Công nghệ"})
+        self.assertEqual(created.status_code, 201)
+        folder_id = created.json()["id"]
+        nested = self.client.post("/api/drive/folders", json={"name": "Tháng 12", "parent_id": folder_id})
+        self.assertEqual(nested.status_code, 201)
+        leaf_id = nested.json()["id"]
+        self.assertEqual(self.client.post("/api/drive/folders", json={"name": "Công nghệ"}).status_code, 409)
+        self.assertEqual(self.client.get("/api/drive", params={"folder_id": "missing"}).status_code, 404)
+        response = self.client.post("/upload-files", data={"folder_id": leaf_id},
+                                    files={"files": ("story.json", b'{"article_id":"story"}')})
+        self.assertEqual(response.status_code, 202)
+        listing = self.client.get("/api/drive", params={"folder_id": leaf_id}).json()
+        self.assertEqual([item["name"] for item in listing["path"]], ["Công nghệ", "Tháng 12"])
+        self.assertEqual(listing["files"][0]["name"], "story.json")
+        self.assertEqual(listing["files"][0]["size"], len(b'{"article_id":"story"}'))
+        self.assertEqual(listing["files"][0]["s3_key"], response.json()["files"][0]["s3_key"])
+        self.assertIn(folder_id + "/" + leaf_id + "/", listing["files"][0]["s3_key"])
+        file_id = listing["files"][0]["id"]
+        download = self.client.get(f"/api/drive/files/{file_id}/download")
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(download.content, b'{"article_id":"story"}')
+        self.assertIn("story.json", download.headers["content-disposition"])
+        self.assertEqual(self.client.put(f"/api/drive/files/{file_id}",
+                         json={"name": "renamed.txt"}).status_code, 422)
+        renamed = self.client.put(f"/api/drive/files/{file_id}", json={"name": "bài-mới.json"})
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.json()["name"], "bài-mới.json")
+        deleted = self.client.delete(f"/api/drive/files/{file_id}")
+        self.assertEqual(deleted.status_code, 200)
+        self.remover.assert_called_once_with(listing["files"][0]["s3_key"])
+        self.assertEqual(self.client.get("/api/drive", params={"folder_id": leaf_id}).json()["files"], [])
+        self.assertEqual(self.client.get(f"/api/drive/files/{file_id}/download").status_code, 404)
+        self.assertEqual(self.client.post("/upload-files", data={"folder_id": "missing"},
+                         files={"files": ("bad.json", b'{"article_id":"bad"}')}).status_code, 404)
 
     def test_outbox_retries_using_same_bronze_key(self):
         self.publish.side_effect = RuntimeError("unavailable")

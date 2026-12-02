@@ -1,10 +1,13 @@
 from datetime import datetime, timezone
 from functools import lru_cache
 import json
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+import sqlite3
+from urllib.parse import quote
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
 from .adapters import create_outbox
@@ -13,6 +16,7 @@ app = FastAPI(title="Vietnamese News Lakehouse Ingestion API")
 get_outbox = lru_cache(maxsize=1)(create_outbox)
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_REQUEST_BYTES = 50 * 1024 * 1024
+WEB = Path(__file__).resolve().parents[1] / "web"
 
 
 class Article(BaseModel):
@@ -22,6 +26,97 @@ class Article(BaseModel):
     category: str = ""
     clean_content: str = ""
     published_at: str = ""
+
+
+class FolderRequest(BaseModel):
+    name: str
+    parent_id: str = ""
+
+
+class FileRenameRequest(BaseModel):
+    name: str
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/drive", status_code=307)
+
+
+@app.get("/drive", include_in_schema=False)
+def drive_page():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/drive/{asset}", include_in_schema=False)
+def drive_asset(asset: str):
+    if asset not in {"drive.css", "drive.js"}:
+        raise HTTPException(404)
+    return FileResponse(WEB / asset)
+
+
+@app.get("/api/drive")
+def drive_list(folder_id: str = "", outbox=Depends(get_outbox)):
+    try:
+        return outbox.list_folder(folder_id)
+    except KeyError:
+        raise HTTPException(404, "Folder not found") from None
+
+
+@app.post("/api/drive/folders", status_code=201)
+def drive_create_folder(body: FolderRequest, outbox=Depends(get_outbox)):
+    name = body.name.strip()
+    if not name or len(name) > 120 or name in {".", ".."} or any(c in name for c in "/\\\x00"):
+        raise HTTPException(422, "Invalid folder name")
+    folder_id = uuid4().hex
+    try:
+        outbox.create_folder(folder_id, body.parent_id,
+                             name, datetime.now(timezone.utc).isoformat())
+    except KeyError:
+        raise HTTPException(404, "Parent folder not found") from None
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "Folder name already exists here") from None
+    return {"id": folder_id, "name": name, "parent_id": body.parent_id}
+
+
+def drive_filename(value):
+    name = PurePosixPath(value.replace(chr(92), "/")).name.strip()
+    if name != value.strip() or not name.lower().endswith(".json") or len(name) > 255:
+        raise HTTPException(422, "Tên file phải là tên JSON hợp lệ")
+    return name
+
+
+@app.get("/api/drive/files/{file_id}/download")
+def drive_download(file_id: str, outbox=Depends(get_outbox)):
+    try:
+        item, content = outbox.read_file(file_id)
+    except KeyError:
+        raise HTTPException(404, "File not found") from None
+    except Exception:
+        raise HTTPException(503, "Không đọc được file từ MinIO") from None
+    return Response(
+        content=content,
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(item["name"])},
+    )
+
+
+@app.put("/api/drive/files/{file_id}")
+def drive_rename(file_id: str, body: FileRenameRequest, outbox=Depends(get_outbox)):
+    try:
+        return outbox.rename_file(file_id, drive_filename(body.name))
+    except KeyError:
+        raise HTTPException(404, "File not found") from None
+
+
+@app.delete("/api/drive/files/{file_id}")
+def drive_delete(file_id: str, outbox=Depends(get_outbox)):
+    try:
+        item = outbox.delete_file(file_id)
+    except KeyError:
+        raise HTTPException(404, "File not found") from None
+    except Exception:
+        raise HTTPException(503, "Không xóa được file khỏi MinIO") from None
+    return {"status": "deleted", "id": item["id"], "name": item["name"]}
 
 
 def article_key(value):
@@ -50,10 +145,15 @@ def health():
 
 
 @app.post("/upload-files", status_code=202)
-def upload(files: list[UploadFile] = File(...), outbox=Depends(get_outbox)):
+def upload(files: list[UploadFile] = File(...), folder_id: str = Form(""), outbox=Depends(get_outbox)):
     if len(files) > 10:
         raise HTTPException(413, "Maximum 10 files per request")
+    try:
+        folder_path = outbox.folder_path(folder_id)
+    except KeyError:
+        raise HTTPException(404, "Folder not found") from None
     results, items = [], []
+    metadata = []
     total = 0
     for file in files:
         filename = PurePosixPath((file.filename or "input.json").replace(chr(92), "/")).name
@@ -75,13 +175,17 @@ def upload(files: list[UploadFile] = File(...), outbox=Depends(get_outbox)):
         except (ValueError, UnicodeError):
             raise HTTPException(422, "Invalid article JSON") from None
         file_id = uuid4().hex
-        key = f"bronze_raw/{file_id}.json"
+        key = "bronze_raw/" + "/".join([part["id"] for part in folder_path] + [file_id + ".json"])
         event = {"event_id": uuid4().hex, "op": "INGEST_FILE", "file_id": file_id,
                  "s3_key": key, "filename": filename,
                  "received_at": datetime.now(timezone.utc).isoformat()}
         items.append((file_id, event, content))
+        metadata.append((file_id, folder_id, filename, len(content), key))
         results.append({"file": filename, "file_id": file_id, "s3_key": key, "status": "queued"})
     deliver(outbox, items)
+    for file_id, destination, filename, size, key in metadata:
+        outbox.add_file(file_id, destination, filename, size, key,
+                        datetime.now(timezone.utc).isoformat())
     return {"status": "accepted", "files": results}
 
 

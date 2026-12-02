@@ -15,7 +15,7 @@
 ### VM2 (`slave02` — `192.168.1.197`)
 | Dịch vụ | Địa chỉ / Cổng | Mục đích |
 | --- | --- | --- |
-| **Ingestion API** | `http://192.168.1.197:8000/docs` | Upload JSON, POST/PUT/DELETE bài báo (Outbox) |
+| **Web Drive + Ingestion API** | `http://192.168.1.197:8000/` (`/docs` cho API) | Tạo thư mục, upload JSON, theo dõi từng file và phát Kafka event |
 | **Query API** | `http://192.168.1.197:8001/docs` | Truy vấn bài báo từ Iceberg qua Trino |
 | **Spark Master UI** | `http://192.168.1.197:8080` | Giám sát Spark cluster, workers, CPU/RAM |
 | **Spark Worker UI** | `http://192.168.1.197:8081` | Xem executor logs (`stdout`/`stderr`) |
@@ -70,6 +70,17 @@ docker compose --env-file /home/hduser/.env.vm2-spark -f infrastructure/docker/c
 docker compose --env-file /home/hduser/.env.vm2-apps -f infrastructure/docker/compose.vm2-apps.yaml build
 docker compose --env-file /home/hduser/.env.vm2-apps -f infrastructure/docker/compose.vm2-apps.yaml up -d
 ```
+
+Chỉ cập nhật Web Drive và `ingestion-api` trên VM2, không restart Trino hoặc `query-api`:
+
+```bash
+cd ~/bigdata
+bash scripts/deploy-drive-vm2.sh
+```
+
+Trong `/home/hduser/.env.vm2-apps`, đặt `VM2_BIND_IP=0.0.0.0` để mở được cả
+`http://127.0.0.1:8000/drive` ngay trên VM2 và `http://192.168.1.197:8000/drive`
+từ máy khác trong LAN. Các biến `MINIO_ENDPOINT` và `KAFKA_BOOTSTRAP` vẫn trỏ tới VM1.
 
 ## 4. Kiểm tra nhanh
 ```bash
