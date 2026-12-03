@@ -1,6 +1,7 @@
+from contextlib import closing
+import hashlib
 import json
 import sqlite3
-from contextlib import closing
 
 
 class DuplicateFolderError(Exception):
@@ -9,6 +10,15 @@ class DuplicateFolderError(Exception):
 
 def _is_postgres(target) -> bool:
     return isinstance(target, str) and target.startswith(("postgresql://", "postgres://"))
+
+
+def compute_content_hash(title: str, clean_content: str) -> str | None:
+    """Return a deterministic SHA-256 hash of normalized title + content, or None if both are empty."""
+    norm_title = " ".join((title or "").split()).lower()
+    norm_body = " ".join((clean_content or "").split()).lower()
+    if not norm_title and not norm_body:
+        return None
+    return hashlib.sha256(f"{norm_title}\n{norm_body}".encode("utf-8")).hexdigest()
 
 
 class Outbox:
@@ -58,6 +68,18 @@ class Outbox:
                         s3_key TEXT NOT NULL,
                         created_at TEXT NOT NULL
                     )""")
+                    conn.execute("""CREATE TABLE IF NOT EXISTS app_outbox.article_buffer (
+                        article_id TEXT PRIMARY KEY,
+                        title TEXT NOT NULL DEFAULT '',
+                        source TEXT NOT NULL DEFAULT '',
+                        category TEXT NOT NULL DEFAULT '',
+                        clean_content TEXT NOT NULL DEFAULT '',
+                        published_at TEXT NOT NULL DEFAULT '',
+                        content_hash TEXT,
+                        is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                        synced_to_iceberg BOOLEAN NOT NULL DEFAULT FALSE
+                    )""")
             return
 
         with closing(self.connect()) as connection, connection:
@@ -76,6 +98,87 @@ class Outbox:
                 name TEXT NOT NULL, size INTEGER NOT NULL, s3_key TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )""")
+            connection.execute("""CREATE TABLE IF NOT EXISTS article_buffer (
+                article_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL DEFAULT '',
+                source TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT '',
+                clean_content TEXT NOT NULL DEFAULT '',
+                published_at TEXT NOT NULL DEFAULT '',
+                content_hash TEXT,
+                is_deleted INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                synced_to_iceberg INTEGER NOT NULL DEFAULT 0
+            )""")
+
+    def upsert_buffer(self, records):
+        """Upsert parsed articles or tombstones into the hot buffer table."""
+        if not records:
+            return
+        if self._pg:
+            with closing(self.connect()) as conn:
+                with conn.transaction():
+                    with conn.cursor() as cur:
+                        cur.executemany(
+                            """INSERT INTO app_outbox.article_buffer
+                               (article_id, title, source, category, clean_content, published_at,
+                                content_hash, is_deleted, updated_at, synced_to_iceberg)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW(), FALSE)
+                               ON CONFLICT (article_id) DO UPDATE SET
+                                 title = EXCLUDED.title,
+                                 source = EXCLUDED.source,
+                                 category = EXCLUDED.category,
+                                 clean_content = EXCLUDED.clean_content,
+                                 published_at = EXCLUDED.published_at,
+                                 content_hash = EXCLUDED.content_hash,
+                                 is_deleted = EXCLUDED.is_deleted,
+                                 updated_at = NOW(),
+                                 synced_to_iceberg = FALSE""",
+                            records,
+                        )
+            return
+
+        with closing(self.connect()) as connection, connection:
+            connection.executemany(
+                """INSERT INTO article_buffer
+                   (article_id, title, source, category, clean_content, published_at,
+                    content_hash, is_deleted, updated_at, synced_to_iceberg)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), 0)
+                   ON CONFLICT (article_id) DO UPDATE SET
+                     title = excluded.title,
+                     source = excluded.source,
+                     category = excluded.category,
+                     clean_content = excluded.clean_content,
+                     published_at = excluded.published_at,
+                     content_hash = excluded.content_hash,
+                     is_deleted = excluded.is_deleted,
+                     updated_at = datetime('now'),
+                     synced_to_iceberg = 0""",
+                [(r[0], r[1], r[2], r[3], r[4], r[5], r[6], int(r[7])) for r in records],
+            )
+
+    def mark_buffer_synced(self, article_ids):
+        """Mark buffered articles as synced after Spark commits them to Iceberg."""
+        if not article_ids:
+            return 0
+        if self._pg:
+            with closing(self.connect()) as conn:
+                with conn.transaction():
+                    res = conn.execute(
+                        "UPDATE app_outbox.article_buffer SET synced_to_iceberg = TRUE "
+                        "WHERE article_id = ANY(%s) AND NOT synced_to_iceberg",
+                        (list(article_ids),),
+                    )
+                    return res.rowcount
+
+        placeholders = ",".join("?" for _ in article_ids)
+        with closing(self.connect()) as connection, connection:
+            res = connection.execute(
+                f"UPDATE article_buffer SET synced_to_iceberg = 1 "
+                f"WHERE article_id IN ({placeholders}) AND synced_to_iceberg = 0",
+                list(article_ids),
+            )
+            return res.rowcount
 
     def add(self, items):
         if self._pg:

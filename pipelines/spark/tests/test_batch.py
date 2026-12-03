@@ -30,7 +30,17 @@ class BatchTests(unittest.TestCase):
         first = prepare_batch(events, read)
         self.assertEqual(first, prepare_batch(events, read))
         self.assertEqual(len(first), 2)
-        self.assertEqual(first[0], ("a", "", "", "", "", "", True))
+        self.assertEqual(first[0], ("a", "", "", "", "", "", None, True))
+
+    def test_duplicate_content_different_ids_skipped_in_batch(self):
+        events = [
+            event("UPSERT", article={"article_id": "id-1", "title": "Tin  Nóng", "clean_content": "Nội dung A"}),
+            event("UPSERT", article={"article_id": "id-2", "title": "tin nóng", "clean_content": "nội   dung a"}),
+        ]
+        rows = prepare_batch(events, Mock())
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][0], "id-1")
+        self.assertIsNotNone(rows[0][6])
 
     def test_bad_input_fails_batch(self):
         for value in (None, " ", 123):
@@ -39,10 +49,11 @@ class BatchTests(unittest.TestCase):
 
     def test_single_merge_and_batch_revision_guard(self):
         spark = Mock()
-        merge(spark, "lake.news_db.articles", [("x", "", "", "", "", "", True)], 32)
-        self.assertEqual(spark.sql.call_count, 1)
-        self.assertIn("changes._batch_id > target._batch_id", spark.sql.call_args.args[0])
-        spark.catalog.dropTempView.assert_called_once()
+        merge(spark, "lake.news_db.articles", [("x", "", "", "", "", "", None, True)], 32)
+        self.assertEqual(spark.sql.call_count, 2)
+        self.assertIn("lakehouse_deduped", spark.sql.call_args_list[0].args[0])
+        self.assertIn("changes._batch_id > target._batch_id", spark.sql.call_args_list[1].args[0])
+        self.assertEqual(spark.catalog.dropTempView.call_count, 2)
 
     def test_settings_load_and_audit_log_writer(self):
         env = {

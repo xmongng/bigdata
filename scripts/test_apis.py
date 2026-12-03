@@ -1,3 +1,4 @@
+from contextlib import closing
 import importlib.util
 from pathlib import Path
 import os
@@ -152,6 +153,23 @@ class ApiTests(unittest.TestCase):
             cfg = Settings.load()
             self.assertTrue(_is_postgres(cfg.outbox))
             self.assertEqual(cfg.outbox, env["DATABASE_URL"])
+
+    def test_buffer_upsert_and_mark_synced(self):
+        resp = self.client.post("/articles", json={"article_id": "buf-1", "title": "Tin mới", "clean_content": "Nội dung"})
+        self.assertEqual(resp.status_code, 202)
+        with closing(self.outbox.connect()) as conn:
+            row = conn.execute(
+                "SELECT article_id, title, synced_to_iceberg FROM article_buffer WHERE article_id='buf-1'"
+            ).fetchone()
+        self.assertEqual(row, ("buf-1", "Tin mới", 0))
+        synced = self.client.post("/api/buffer/mark-synced", json={"article_ids": ["buf-1"]})
+        self.assertEqual(synced.status_code, 200)
+        self.assertEqual(synced.json()["updated"], 1)
+        with closing(self.outbox.connect()) as conn:
+            flag = conn.execute(
+                "SELECT synced_to_iceberg FROM article_buffer WHERE article_id='buf-1'"
+            ).fetchone()[0]
+        self.assertEqual(flag, 1)
 
 
 class SmokeTests(unittest.TestCase):

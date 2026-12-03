@@ -33,9 +33,12 @@ def articles(
     connect=Depends(connection_factory),
 ):
     fields = ("article_id", "title", "source", "category")
+    table = os.environ.get("TRINO_TABLE", "articles").strip() or "articles"
+    if not table.replace("_", "").isalnum():
+        raise ValueError("Invalid TRINO_TABLE")
     try:
         with closing(connect()) as connection, closing(connection.cursor()) as cursor:
-            statement = "SELECT article_id, title, source, category FROM articles WHERE NOT is_deleted"
+            statement = f"SELECT article_id, title, source, category FROM {table} WHERE NOT is_deleted"
             suffix = " ORDER BY article_id LIMIT " + str(limit)
             if article_id is None:
                 cursor.execute(statement + suffix)

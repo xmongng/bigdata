@@ -3,11 +3,24 @@ import json
 import os
 from pathlib import Path
 from time import perf_counter
+from urllib.request import Request, urlopen
 
 from .config import Settings
 from .ingestion import bronze_reader
 from .iceberg_writer import merge
 from .transformations import prepare_batch
+
+
+def notify_buffer_synced(sync_url: str, article_ids: list[str]) -> None:
+    if not sync_url or not article_ids:
+        return
+    body = json.dumps({"article_ids": article_ids}).encode("utf-8")
+    req = Request(sync_url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urlopen(req, timeout=3) as resp:
+            resp.read()
+    except Exception as exc:
+        print(f"BUFFER_SYNC_WARN url={sync_url} err={type(exc).__name__}: {exc}", flush=True)
 
 
 def write_audit_record(log_path: str, record: dict) -> None:
@@ -62,6 +75,7 @@ def main():
         config=Config(connect_timeout=3, read_timeout=10, retries={"total_max_attempts": 2}),
     )
     read = bronze_reader(s3, settings.bucket)
+    sync_url = os.environ.get("INGESTION_SYNC_URL", "").strip()
 
     def process(batch, batch_id):
         started = perf_counter()
@@ -69,6 +83,7 @@ def main():
         try:
             rows = prepare_batch((row.raw for row in ordered.toLocalIterator()), read)
             merge(spark, settings.table, rows, batch_id)
+            notify_buffer_synced(sync_url, [row[0] for row in rows])
         except Exception as exc:
             duration_ms = round((perf_counter() - started) * 1000, 1)
             write_audit_record(settings.audit_log_path, {

@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS lake.news_db.articles (
     category STRING,
     clean_content STRING,
     published_at STRING,
+    content_hash STRING,
     is_deleted BOOLEAN NOT NULL,
     _batch_id BIGINT NOT NULL
 ) USING iceberg;
