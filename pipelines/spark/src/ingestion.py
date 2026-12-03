@@ -6,7 +6,7 @@ from .validation import MAX_BYTES, article_rows
 
 def bronze_reader(s3, bucket):
     def read(key):
-        if not isinstance(key, str) or not re.fullmatch(r"bronze_raw/[a-f0-9]{32}\.json", key):
+        if not isinstance(key, str) or not re.fullmatch(r"bronze_raw/(?:[a-f0-9]{32}/)*[a-f0-9]{32}\.json", key):
             raise ValueError("Invalid Bronze object key")
         body = s3.get_object(Bucket=bucket, Key=key)["Body"]
         try:

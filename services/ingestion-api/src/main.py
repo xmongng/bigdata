@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from functools import lru_cache
 import json
 from pathlib import Path, PurePosixPath
-import sqlite3
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -11,6 +10,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
 from .adapters import create_outbox
+from .outbox import DuplicateFolderError
 
 app = FastAPI(title="Vietnamese News Lakehouse Ingestion API")
 get_outbox = lru_cache(maxsize=1)(create_outbox)
@@ -73,7 +73,7 @@ def drive_create_folder(body: FolderRequest, outbox=Depends(get_outbox)):
                              name, datetime.now(timezone.utc).isoformat())
     except KeyError:
         raise HTTPException(404, "Parent folder not found") from None
-    except sqlite3.IntegrityError:
+    except DuplicateFolderError:
         raise HTTPException(409, "Folder name already exists here") from None
     return {"id": folder_id, "name": name, "parent_id": body.parent_id}
 

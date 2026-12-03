@@ -1,1 +1,2 @@
 CREATE SCHEMA IF NOT EXISTS polaris_schema;
+CREATE SCHEMA IF NOT EXISTS app_outbox;
