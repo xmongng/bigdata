@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from pathlib import Path
 import os
 
 
@@ -9,7 +8,7 @@ class Settings:
     bucket: str
     bootstrap: str
     topic: str
-    outbox: Path
+    outbox: str
 
     @classmethod
     def load(cls):
@@ -17,10 +16,14 @@ class Settings:
         topic = os.environ["KAFKA_TOPIC"].strip()
         if not bucket or not topic:
             raise ValueError("MINIO_BUCKET and KAFKA_TOPIC must be set")
+        outbox_target = (
+            os.environ.get("DATABASE_URL", "").strip()
+            or os.environ.get("OUTBOX_DB", "/state/outbox/outbox.sqlite3").strip()
+        )
         return cls(
             os.environ["MINIO_ENDPOINT"],
             bucket,
             os.environ["KAFKA_BOOTSTRAP"],
             topic,
-            Path(os.environ.get("OUTBOX_DB", "/state/outbox/outbox.sqlite3")),
+            outbox_target,
         )

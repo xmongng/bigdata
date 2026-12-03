@@ -57,6 +57,10 @@ services:
     cpus: 4.0
     environment:
       SPARK_DAEMON_MEMORY: 384m
+      SPARK_WORKER_OPTS: >-
+        -Dspark.worker.cleanup.enabled=true
+        -Dspark.worker.cleanup.interval=1800
+        -Dspark.worker.cleanup.appDataTtl=86400
 
   spark-history:
     <<: *spark-common

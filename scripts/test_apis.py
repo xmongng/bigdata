@@ -1,6 +1,6 @@
 import importlib.util
 from pathlib import Path
-import sqlite3
+import os
 import sys
 import tempfile
 import types
@@ -27,7 +27,8 @@ def load(name, service):
 
 ingest = load("ingestion_api", "ingestion-api")
 query = load("query_api", "query-api")
-from ingestion_api.outbox import Outbox
+from ingestion_api.outbox import Outbox, _is_postgres
+from ingestion_api.settings import Settings
 
 
 class ApiTests(unittest.TestCase):
@@ -138,6 +139,19 @@ class ApiTests(unittest.TestCase):
         self.assertIn("WHERE NOT is_deleted AND article_id = ?", statement)
         self.assertNotIn(article_id, statement)
         self.assertEqual(parameters, (article_id,))
+
+    def test_settings_prefers_postgres_database_url(self):
+        env = {
+            "MINIO_ENDPOINT": "http://192.168.1.195:9000",
+            "MINIO_BUCKET": "vn-news-lake",
+            "KAFKA_BOOTSTRAP": "192.168.1.195:9092",
+            "KAFKA_TOPIC": "vn-news-events",
+            "DATABASE_URL": "postgresql://polaris@192.168.1.195:5432/polaris",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            cfg = Settings.load()
+            self.assertTrue(_is_postgres(cfg.outbox))
+            self.assertEqual(cfg.outbox, env["DATABASE_URL"])
 
 
 class SmokeTests(unittest.TestCase):
