@@ -1,62 +1,153 @@
-# Vietnamese News Lakehouse V2 — triển khai từng bước
+# Quy trình Thực hành Từng Bước (MacBook → Dev → Nghiệm thu → Production)
 
-## Bước 1 — POST /articles → Outbox → Kafka
+> **Mục tiêu tài liệu:** Đây là **quy trình thao tác theo đúng thứ tự** mỗi khi bạn sửa code hoặc cấu hình, test trên máy cá nhân, chạy kiểm chứng trên môi trường **Dev** (bằng Docker Compose hoặc `screen`), và chỉ đưa lên **Production** sau khi mọi bước đều đạt. Để tra cứu cổng, file cấu hình và bản đồ tài nguyên, xem [DEV_AND_OPERATIONS_GUIDE.md](DEV_AND_OPERATIONS_GUIDE.md).
 
-Baseline `main` tại `727e3dd`. Code và test local đã hoàn tất cho phạm vi bước này. Docker build, staging, integration và E2E đang chờ thực hiện.
+---
 
-### Code và luồng dữ liệu
+## Bước 1 — Trên MacBook: Sửa code & Chạy kiểm tra cục bộ
 
-| File | Hàm và trách nhiệm |
-| --- | --- |
-| [main.py](../services/ingestion-api/src/main.py) | `Article` nhận JSON có `article_id` và `title` dạng chuỗi. Bốn trường tùy chọn `source`, `category`, `clean_content`, `published_at` mặc định là chuỗi rỗng. `create()` gọi `article_key()` để trim ID và kiểm tra độ dài 1–256 ký tự. `mutate()` tạo UUID event và gọi `deliver()`. |
-| [settings.py](../services/ingestion-api/src/settings.py) | `Settings.load()` lấy cấu hình Kafka, MinIO và đường dẫn SQLite từ env. Topic và bucket phải có hậu tố `-v2`. |
-| [outbox.py](../services/ingestion-api/src/outbox.py) | `Outbox.add()` commit event vào SQLite trước khi gửi. `Outbox.deliver()` kiểm tra event cũ hơn đang chờ cùng key, gọi publisher và ghi `sent=1` sau xác nhận. `pending_ids()` liệt kê các event chưa gửi. |
-| [adapters.py](../services/ingestion-api/src/adapters.py) | `create_outbox()` tạo S3 client và Kafka Producer. Closure `publish()` mã hóa key và event JSON thành bytes, gọi `produce()` và kiểm tra delivery callback sau `flush(9)`. Producer cấu hình `acks=all` và `enable.idempotence=True`. |
+Mọi thay đổi code/cấu hình bắt đầu từ MacBook trước khi đẩy lên VM.
 
-Ví dụ request `{"article_id":" news-1 ","title":"Tin thử"}` tạo Kafka key `news-1` và event sau. Event ID thực tế là UUID dạng hex.
+1. **Chuẩn bị môi trường Python test (chỉ làm 1 lần nếu chưa có `.venv`):**
+   ```bash
+   cd ~/bigdata/vietnamese-news-lakehouse
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements-test.txt
+   ```
 
-```json
-{"event_id":"<event-id>","op":"UPSERT","article":{"article_id":"news-1","title":"Tin thử","source":"","category":"","clean_content":"","published_at":""}}
-```
+2. **Chạy đủ 4 bài kiểm tra local sau khi sửa code:**
+   ```bash
+   cd ~/bigdata/vietnamese-news-lakehouse
 
-Outbox nhận tuple `(article_id, event, None)`. Payload là `None` nên nhánh ghi Bronze không chạy. API trả `202 {"status":"accepted","op":"UPSERT","article_id":"news-1"}` sau Kafka ACK và cập nhật SQLite. Dữ liệu có thể chưa xuất hiện ở Iceberg hoặc GET. Input sai trả 422. Lỗi lưu SQLite trả 503. Lỗi giao Kafka trả 503 kèm `detail.event_ids` để đối soát và retry cùng DB. Mất ACK hoặc crash trước khi lưu `sent=1` có thể khiến cùng event được gửi lại. POST lại sẽ tạo event ID mới.
+   # 1. Quét bí mật / password bị lộ trong code
+   node scripts/scan-secrets.mjs
 
-### Unit test trên máy phát triển
+   # 2. Unit test cho Ingestion API, Outbox (PostgreSQL/SQLite) và Query API
+   .venv/bin/python -B scripts/test_apis.py
 
-FastAPI TestClient chạy trong process Python, SQLite dùng file tạm thật. Test thay dependency outbox bằng instance có publisher và storage giả. Có thể kiểm tra HTTP, validation, event payload và trạng thái retry mà không cần VM, Docker, Kafka hay MinIO. Test mới kiểm tra ID chuẩn hóa, Kafka key và payload, 503 khi publish lỗi, retry cùng event sau khi mở lại SQLite, lần gọi tiếp theo bỏ qua event đã gửi và đường CRUD không ghi Bronze. Mock dừng ở publisher, nên broker ACK và kết nối container cần integration test riêng.
+   # 3. Unit test cho Spark ETL (validation, dedup content_hash, MERGE)
+   (cd pipelines/spark && ../../.venv/bin/python -B -m unittest discover -s tests -v)
 
-Từ root repo trên macOS/Linux với Python 3.12:
+   # 4. Kiểm tra syntax shell và toàn bộ Docker Compose
+   bash scripts/check-local.sh
+   ```
 
-```bash
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements-test.txt
-.venv/bin/python -B scripts/test_apis.py -v
-.venv/bin/python -B scripts/test_apis.py ApiTests.test_post_article_retries_same_pending_event_without_bronze_write -v
-```
+> **Điều kiện qua bước 1:** Cả 4 lệnh đều pass, không có lỗi syntax hoặc test fail.
 
-Trên Windows dùng `py -3.12 -m venv .venv` và thay `.venv/bin/python` bằng `.venv\Scripts\python.exe`.
+---
 
-Đã chạy phiên này:
+## Bước 2 — Từ MacBook: Đẩy code mới sang thư mục Dev trên VM2
 
-- `python3 -B scripts/test_apis.py` gặp lỗi thiếu FastAPI trong Python mặc định.
-- `python3.12 -m venv /tmp/vnnews-step-venv` tạo môi trường tạm. `/tmp/vnnews-step-venv/bin/python -m pip install -r requirements-test.txt` thất bại lần đầu do DNS trong sandbox rồi thành công khi được cấp quyền mạng.
-- `/tmp/vnnews-step-venv/bin/python -B scripts/test_apis.py` đạt 5/5 trước khi thêm test và 6/6 sau đó. Starlette báo cảnh báo deprecation về httpx.
-
-### Docker build sau khi test đạt
-
-Trên máy phát triển có Docker hoặc build runner, chạy từ repo root:
+Đồng bộ code từ MacBook sang `/home/hduser/bigdata-dev` trên VM2 (**không** đụng vào `/home/hduser/bigdata` của Production):
 
 ```bash
-docker build -t vn-news-ingestion:v2-step1 services/ingestion-api
-docker image inspect vn-news-ingestion:v2-step1 --format '{{.Id}} {{.Architecture}}'
+cd ~/bigdata/vietnamese-news-lakehouse
+rsync -az --exclude '.git' --exclude '.venv' --exclude '__pycache__' --exclude '*.sqlite3' \
+  ./ hduser@192.168.1.197:/home/hduser/bigdata-dev/
 ```
 
-[Dockerfile](../services/ingestion-api/Dockerfile) cài dependencies trên Python 3.12 slim, copy `src/` và chạy Uvicorn cổng 8000 với UID 65532. Chọn kiến trúc phù hợp host staging, ghi commit và image ID. Lượt này chưa chạy build.
+---
 
-### Staging Deployment → Integration Test → E2E Test
+## Bước 3 — Trên VM2 (`ssh hduser@192.168.1.197`): Khởi chạy Môi trường Dev
 
-1. **Staging deployment.** Chạy image trên Docker host staging đã được cấp. [Compose staging](../infrastructure/docker/compose.staging.yaml) dùng service `ingestion-v2`, cổng host loopback 18000 và volume riêng ghi được bởi UID 65532. Cấp `OUTBOX_DB=/state/v2/outbox.sqlite3`, `KAFKA_BOOTSTRAP` và `KAFKA_TOPIC`. Broker và advertised listeners phải truy cập được từ container, topic V2 phải tồn tại và có quyền produce/consume cho các bên tương ứng. Cấu hình hiện tại không cấp SASL/TLS cho producer. Dùng listener staging tương thích. Adapter vẫn cần khởi tạo S3 client, nên cấp các biến `MINIO_ENDPOINT`, `MINIO_BUCKET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` staging theo [.env.example](../.env.example). Luồng POST này không gọi PUT vào MinIO.
-2. **Integration.** Từ host staging, POST bài giả có ID duy nhất tới `http://127.0.0.1:18000/articles`. Dùng consumer quan sát riêng trên topic V2 để ghi key, event ID, payload, partition và offset. Đạt khi POST trả 202, consumer đọc đúng UPSERT và SQLite đánh dấu event đã gửi. Thử lỗi broker có kiểm soát. Đạt khi API trả 503 với pending ID, sau khi broker phục hồi retry cùng volume qua `python -m src.adapters` trong môi trường ingestion và consumer thấy cùng event ID. Health chỉ báo tiến trình sống.
-3. **E2E.** Cần thêm Spark driver/worker V2, Kafka source, Iceberg table/catalog, checkpoint và Trino/Query API staging. Dùng cùng ID từ POST, theo dõi batch/snapshot rồi poll `GET /articles?article_id=<id>&limit=1`. Đạt khi Query API trả đúng ID và title sau commit. [Runbook staging](operations.md) mô tả các tài nguyên cần cấp. Smoke ghi hiện có đi qua `/upload-files`, nên dùng POST trực tiếp cho bài nghiệm thu này.
+Tùy bạn đang sửa phần nào, chọn **Cách 3A** (chạy trọn bộ Docker Dev) hoặc **Cách 3B** (chạy API bằng `uvicorn` trong `screen` để debug nhanh).
 
-Lượt này xác nhận Code → Unit Test. Docker build, staging deployment, Kafka thật và E2E chưa chạy. V1 và provisioning nằm ngoài phạm vi.
+### Cách 3A: Chạy trọn bộ Dev bằng Docker Compose (chuẩn E2E)
+Dùng khi bạn sửa Spark, Trino, Dockerfile, hoặc cần test luồng hoàn chỉnh từ đầu đến cuối:
+
+```bash
+cd /home/hduser/bigdata-dev
+
+# 1. Bật (hoặc build lại nếu sửa Dockerfile/requirements) cụm Spark Dev
+docker compose --env-file /home/hduser/.env.vm2-spark-dev \
+  -f infrastructure/docker/compose.vm2-spark.dev.yaml up -d --build
+
+# 2. Bật (hoặc build lại) Trino Dev, Ingestion API Dev, Query API Dev
+docker compose --env-file /home/hduser/.env.vm2-apps-dev \
+  -f infrastructure/docker/compose.vm2-apps.dev.yaml up -d --build
+
+# 3. Theo dõi log Spark Dev trong screen (thoát giữ chạy ngầm: Ctrl + A rồi D)
+screen -r dev-spark-logs
+```
+
+### Cách 3B: Chạy trực tiếp API bằng `uvicorn --reload` trong `screen` (khi sửa code API liên tục)
+Dùng khi bạn muốn sửa file Python trong `services/ingestion-api/src/` hoặc `services/query-api/src/` và thấy code tự reload ngay mà không cần chờ Docker:
+
+```bash
+# 1. Tắt tạm container API Dev để nhường cổng 18000 / 18001 (Trino Dev vẫn giữ nguyên)
+cd /home/hduser/bigdata-dev
+docker compose --env-file /home/hduser/.env.vm2-apps-dev \
+  -f infrastructure/docker/compose.vm2-apps.dev.yaml stop ingestion-api-dev query-api-dev
+
+# 2. Mở phiên screen riêng cho Ingestion API Dev
+screen -S dev-api
+
+# 3. Nạp biến môi trường Dev và chạy uvicorn cổng 18000
+set -a; source /home/hduser/.env.vm2-apps-dev; set +a
+cd /home/hduser/bigdata-dev/services/ingestion-api
+python3 -m uvicorn src.main:app --host 0.0.0.0 --port 18000 --reload
+```
+- Nhấn **`Ctrl + A`**, thả tay, rồi nhấn **`D`** để thoát ra ngoài mà API Dev vẫn chạy ngầm kể cả khi tắt MacBook.
+- Khi muốn dừng `uvicorn` để chuyển lại về Docker: vào `screen -r dev-api`, nhấn `Ctrl + C`, gõ `exit`, rồi chạy lại `docker compose ... up -d` ở Cách 3A.
+
+---
+
+## Bước 4 — Trên VM2 (hoặc MacBook): Nghiệm thu End-to-End trên Dev
+
+Chạy kiểm tra toàn bộ đường đi dữ liệu trên các cổng **Dev** (`18000`, `18001`, `18082`):
+
+```bash
+# 1. Kiểm tra API sống
+curl -fsS http://192.168.1.197:18000/health
+curl -fsS http://192.168.1.197:18001/health
+
+# 2. Gửi 1 bài viết thử nghiệm vào Dev
+curl -fsS -X POST http://192.168.1.197:18000/articles \
+  -H "Content-Type: application/json" \
+  -d '{"article_id":"dev-test-01","title":"Tin thử Dev","source":"dev","category":"test","clean_content":"Nội dung test luồng Dev","published_at":"2026-12-04T09:00:00Z"}'
+
+# 3. Kiểm tra đọc tức thì qua Query API Dev (lúc này dữ liệu lấy từ Postgres Hot Buffer)
+curl -fsS "http://192.168.1.197:18001/articles?article_id=dev-test-01"
+
+# 4. Đợi ~6 giây rồi kiểm tra Spark Dev đã MERGE xuống bảng Iceberg Dev chưa
+sleep 6
+docker exec vnnews-apps-dev-trino-dev-1 trino --execute \
+  "SELECT article_id, title, is_deleted, _batch_id FROM lake_dev.news_db_dev.articles WHERE article_id = 'dev-test-01';"
+
+# 5. Kiểm tra audit log từng batch của Spark Dev
+tail -n 10 /home/hduser/news-spark-dev/logs/streaming-audit.jsonl
+```
+
+**Kiểm tra trên trình duyệt từ MacBook:**
+- Web Drive Dev: `http://192.168.1.197:18000/drive`
+- Query API Dev Swagger: `http://192.168.1.197:18001/docs`
+- Trino Dev UI: `http://192.168.1.197:18082`
+- Spark Streaming Dev UI: `http://192.168.1.197:14040`
+
+---
+
+## Bước 5 — Đưa thay đổi lên GitHub & Production (Chỉ làm khi Dev đạt 100%)
+
+1. **Trên MacBook — Commit & Push lên GitHub:**
+   ```bash
+   cd ~/bigdata/vietnamese-news-lakehouse
+   git status -s
+   git add <cac-file-da-sua>
+   node scripts/scan-secrets.mjs --staged
+   git diff --cached --check
+   git commit -m "mo ta ngan gon thay doi"
+   git push origin main
+   ```
+
+2. **Trên VM2 Production (`/home/hduser/bigdata`) — Chỉ thực hiện khi được xác nhận triển khai:**
+   - Cập nhật code mới nhất vào `/home/hduser/bigdata`.
+   - Đảm bảo file `pipelines/spark/run.sh` giữ chuẩn xuống dòng Unix (**LF**):
+     ```bash
+     sed -i 's/\r$//' /home/hduser/bigdata/pipelines/spark/run.sh
+     ```
+   - Chạy lại container cần cập nhật bằng `up -d --build <ten-service>` (tuyệt đối không dùng `down -v`).
+   - Kiểm tra lại health Production:
+     ```bash
+     curl -fsS http://192.168.1.197:8000/health
+     curl -fsS http://192.168.1.197:8001/health
+     ```
